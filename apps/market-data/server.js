@@ -29,6 +29,14 @@ async function initDb() {
       source TEXT NOT NULL DEFAULT 'Binance'
     );
     CREATE INDEX IF NOT EXISTS market_snapshots_captured_at_idx ON market_snapshots(captured_at DESC);
+    CREATE TABLE IF NOT EXISTS market_oi_history (
+      timestamp BIGINT PRIMARY KEY,
+      open_interest NUMERIC NOT NULL,
+      open_interest_value NUMERIC,
+      source TEXT NOT NULL DEFAULT 'Binance',
+      recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS market_oi_history_timestamp_idx ON market_oi_history(timestamp DESC);
   `);
 }
 async function saveCandle(k) {
@@ -55,23 +63,49 @@ async function collectSnapshot() {
     ["ticker", "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"],
     ["premium", "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"],
     ["oi", "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT"],
-    ["oiHist", "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=2"],
+    ["oiHist", "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25"],
     ["ratio", "https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=5m&limit=2"]
   ];
   const results = await Promise.allSettled(endpoints.map(([,url])=>binance(url)));
   const data={};
   results.forEach((r,i)=>{ const key=endpoints[i][0]; if(r.status==="fulfilled"){data[key]=r.value; delete state.lastErrors[key];} else {state.lastErrors[key]=String(r.reason);} });
   if(data.ticker) state.spotPrice={lastPrice:data.ticker.lastPrice,priceChangePercent:data.ticker.priceChangePercent,volume:data.ticker.volume,quoteVolume:data.ticker.quoteVolume};
+  const oiHistory=(Array.isArray(data.oiHist)?data.oiHist:[])
+    .filter(x=>Number.isFinite(Number(x.timestamp)) && Number.isFinite(Number(x.sumOpenInterest)))
+    .sort((a,b)=>Number(a.timestamp)-Number(b.timestamp));
+  let oiTrend24h={status:"unavailable",direction:"unknown",changePercent:null,startTimestamp:null,endTimestamp:null,sampleCount:oiHistory.length,spanHours:null};
+  if(oiHistory.length>=24) {
+    const first=oiHistory[0], last=oiHistory[oiHistory.length-1];
+    const spanHours=(Number(last.timestamp)-Number(first.timestamp))/3600000;
+    const start=Number(first.sumOpenInterest), end=Number(last.sumOpenInterest);
+    if(spanHours>=23.5 && spanHours<=24.5 && start>0) {
+      const changePercent=((end-start)/start)*100;
+      oiTrend24h={status:"ok",direction:changePercent>0?"up":changePercent<0?"down":"flat",changePercent,startTimestamp:Number(first.timestamp),endTimestamp:Number(last.timestamp),sampleCount:oiHistory.length,spanHours};
+    }
+  }
   state.futures={
     premiumIndex:data.premium||null, openInterest:data.oi||null,
-    openInterestHistory:data.oiHist||null, globalLongShortAccountRatio:data.ratio||null
+    openInterestHistory:oiHistory, oiTrend24h,
+    globalLongShortAccountRatio:data.ratio||null
   };
   state.lastSnapshotAt=new Date().toISOString();
+  if(pool && oiHistory.length) {
+    for (const point of oiHistory) {
+      const quantity=Number(point.sumOpenInterest);
+      const estimatedValue=Number(point.sumOpenInterestValue);
+      await pool.query(`INSERT INTO market_oi_history(timestamp,open_interest,open_interest_value)
+        VALUES($1,$2,$3) ON CONFLICT(timestamp) DO UPDATE SET
+        open_interest=EXCLUDED.open_interest,open_interest_value=EXCLUDED.open_interest_value,recorded_at=NOW()`,
+        [Number(point.timestamp),quantity,Number.isFinite(estimatedValue)?estimatedValue:null]);
+    }
+  }
   if(pool && data.ticker) {
-    const oiHist=data.oiHist?.[0], ratio=data.ratio?.[0], prem=data.premium, oi=data.oi;
+    const ratio=data.ratio?.[0], prem=data.premium, oi=data.oi;
+    const markPrice=Number(prem?.markPrice);
+    const estimatedCurrentValue=Number(oi?.openInterest)>0 && markPrice>0 ? Number(oi.openInterest)*markPrice : null;
     await pool.query(`INSERT INTO market_snapshots(spot_price,price_change_percent,spot_volume,quote_volume,open_interest,open_interest_value,funding_rate,mark_price,long_short_ratio,long_account,short_account)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [data.ticker.lastPrice,data.ticker.priceChangePercent,data.ticker.volume,data.ticker.quoteVolume,oi?.openInterest,oiHist?.sumOpenInterestValue,prem?.lastFundingRate,prem?.markPrice,ratio?.longShortRatio,ratio?.longAccount,ratio?.shortAccount]);
+      [data.ticker.lastPrice,data.ticker.priceChangePercent,data.ticker.volume,data.ticker.quoteVolume,oi?.openInterest,estimatedCurrentValue,prem?.lastFundingRate,prem?.markPrice,ratio?.longShortRatio,ratio?.longAccount,ratio?.shortAccount]);
   }
 }
 async function marketPayload(interval, limit) {
@@ -91,7 +125,7 @@ async function marketPayload(interval, limit) {
       spotKlines:"ok", spot24hTicker:state.spotPrice?"ok":"error",
       futuresPremiumIndex:state.futures.premiumIndex?"ok":"error",
       futuresOpenInterest:state.futures.openInterest?"ok":"error",
-      futuresOpenInterestHistory:state.futures.openInterestHistory?"ok":"error",
+      futuresOpenInterestHistory:state.futures.oiTrend24h?.status==="ok"?"ok":"error",
       futuresLongShortRatio:state.futures.globalLongShortAccountRatio?"ok":"error"
     }, errors:state.lastErrors };
 }
