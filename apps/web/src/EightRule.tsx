@@ -27,7 +27,7 @@ function RuleCard({ rule }: { rule: typeof RULES[number] }) {
     <p>{rule.body}</p><div className="playbook-focus"><b>Fokus:</b> {rule.focus}</div>
   </article>;
 }
-export default function EightRule({ onBack }: { onBack: () => void }) {
+export default function EightRule({ onBack, onNavigate }: { onBack: () => void; onNavigate: (page: "market" | "rules") => void }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot | null>(null);
   const [apiStatus, setApiStatus] = useState("Memuat snapshot Binance…");
   useEffect(() => {
@@ -56,9 +56,13 @@ export default function EightRule({ onBack }: { onBack: () => void }) {
   const futuresPriceReady = snapshot?.dataStatus?.futures24hTicker === "ok";
   const allReady = futuresPriceReady && oiReady && fundingReady;
   return <main className="site live-market-page">
-    <header className="header live-market-header">
+    <header className="header live-market-header workspace-header">
       <a href="#home" className="brand" onClick={e => { e.preventDefault(); onBack(); }}><span className="live-brand-wordmark">Bitrade</span></a>
-      <button className="live-market-back" onClick={onBack}>← Kembali ke Home</button>
+      <nav className="workspace-nav" aria-label="Navigasi trading">
+        <button className="workspace-nav-link" onClick={() => onNavigate("market")}>Live Market</button>
+        <button className="workspace-nav-link active" onClick={() => onNavigate("rules")}>8 Rule Strategy</button>
+      </nav>
+      <button className="live-market-back workspace-home" onClick={onBack}>← Home</button>
     </header>
     <section className="live-market-content rule-page playbook-page">
       <div className="section-kicker">STRATEGY PLAYBOOK · BINANCE USDⓈ-M FUTURES</div>
