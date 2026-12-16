@@ -101,8 +101,6 @@ function RuleDetector({ data }: { data: MarketPayload | null }) {
     !oiReady ? "riwayat OI 24H" : null,
     !fundingReady ? "tanda Funding Rate" : null
   ].filter(Boolean);
-  const activeAction = newsBlocked ? "WAIT" : activeRule?.action || "—";
-  const activeStatus = newsBlocked ? "News Filter" : activeRule?.status || "Belum terdeteksi";
   return <section className="market-rule-detector">
     <div className="market-detector-summary">
       <div className="market-detector-heading">
