@@ -308,7 +308,7 @@ function normalizeBotNotification(body) {
   const parsedTime = rawTime === null || rawTime === undefined ? NaN : new Date(rawTime).getTime();
   return {
     sourceEventId: cleanText(input.source_event_id ?? input.sourceEventId ?? input.eventId ?? input.id, 180),
-    source: cleanText(input.source ?? input.sourceName, 60) || "V1",
+    source: cleanText(input.source ?? input.sourceName, 60) || "Bitrade V2",
     eventType: eventType.slice(0, 40),
     side,
     symbol: (cleanText(input.symbol ?? input.pair, 30) || "BTCUSDT").toUpperCase(),
