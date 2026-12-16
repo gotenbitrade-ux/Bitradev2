@@ -12,6 +12,7 @@ function MiniIcon({ type }: { type: "chip" | "layers" | "game" | "chart" }) {
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [liveMarketOpen, setLiveMarketOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   return (
     <main className="site" id="home">
@@ -33,7 +34,7 @@ export default function App() {
           <div className="eyebrow"><span/>AI CRYPTO TRADING PLATFORM</div>
           <h1>Trading Crypto<br/>Lebih Cerdas dengan<br/><strong>Bitrade</strong></h1>
           <p>Platform analisis pasar berbasis AI, strategi 8 Rule,<br className="desktop-break"/> dan simulasi trading profesional (Paper Trading).</p>
-          <div className="hero-buttons"><a href="#fitur" className="primary">Mulai Gratis <span>→</span></a><a href="#demo" className="secondary">Lihat Demo</a></div>
+          <div className="hero-buttons"><a href="#fitur" className="primary">Mulai Gratis <span>→</span></a><a href="#demo" className="secondary">Lihat Demo</a></div>\n          <button className="live-market-button" onClick={() => setLiveMarketOpen(true)}><span className="live-market-button-icon">↗</span> LIVE MARKET</button>
         </div>
 
         <div className="hero-art" aria-label="Ilustrasi laptop dengan dashboard trading Bitrade">
