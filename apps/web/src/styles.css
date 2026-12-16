@@ -532,3 +532,82 @@
  .status-timeframe-foot{flex-direction:column}
  .status-rejected-total{align-items:flex-start;flex-direction:column;gap:5px}
 }
+
+/* Bot notification archive */
+.bot-content{max-width:1320px;padding-top:66px}
+.bot-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:26px}
+.bot-heading h1{margin:12px 0 8px;font-size:clamp(42px,5vw,62px);letter-spacing:-.05em}
+.bot-heading p{margin:0;color:#aeb9c3;font-size:14px;line-height:1.7}
+.bot-connection-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px, .75fr);gap:22px;align-items:center;padding:18px 20px;border:1px solid #2e3b46;border-radius:12px;background:linear-gradient(120deg,#121d27,#0d141c)}
+.bot-connection-indicator{display:flex;align-items:center;gap:13px;min-width:0}
+.bot-connection-indicator>div{min-width:0}
+.bot-connection-indicator strong{display:block;color:#eef2f5;font-size:14px}
+.bot-connection-indicator small{display:block;margin-top:5px;color:#97a5b0;font-size:11px;line-height:1.6}
+.bot-connection-dot{width:10px;height:10px;flex-shrink:0;border-radius:50%;background:#e1b15d;box-shadow:0 0 12px rgba(225,177,93,.35)}
+.bot-connection-dot.ready{background:#28c58b;box-shadow:0 0 12px rgba(40,197,139,.55)}
+.bot-connection-dot.waiting{background:#e1b15d}
+.bot-endpoint{min-width:0;padding-left:20px;border-left:1px solid #34424e}
+.bot-endpoint small{display:block;margin-bottom:7px;color:#83929e;font-size:9px;font-weight:800;letter-spacing:.13em}
+.bot-endpoint code{display:block;color:#d5dee5;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.bot-error{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin-top:16px;padding:16px;border:1px solid rgba(227,108,112,.3);border-radius:9px;background:rgba(130,37,44,.1);color:#eabfc0;font-size:12px}
+.bot-error span{color:#b9a4a5}
+.bot-error button{margin-top:4px;padding:8px 11px;border:1px solid #6c676b;border-radius:6px;background:transparent;color:#f3e9e9;font-size:10px;cursor:pointer}
+.bot-stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:18px 0 22px}
+.bot-stat-card{min-width:0;padding:19px;border:1px solid #293641;border-radius:11px;background:#101821}
+.bot-stat-card small{display:block;color:#98a6b1;font-size:9px;font-weight:800;letter-spacing:.12em}
+.bot-stat-card strong{display:block;margin:14px 0 6px;color:#f0f3f6;font-size:30px;line-height:1;font-weight:850;font-variant-numeric:tabular-nums}
+.bot-stat-card span{color:#7f8e9a;font-size:10px}
+.bot-archive-panel{padding:22px;border:1px solid #293641;border-radius:14px;background:#0e151d}
+.bot-archive-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:18px}
+.bot-archive-heading h2{margin:8px 0 5px;color:#f1f4f6;font-size:22px;letter-spacing:-.025em}
+.bot-archive-heading p{margin:0;color:#8997a3;font-size:11px}
+.bot-filter-group{display:flex;flex-wrap:wrap;gap:5px}
+.bot-filter-group button{padding:8px 10px;border:1px solid #34424e;border-radius:7px;background:transparent;color:#9eabb6;font-size:9px;font-weight:800;letter-spacing:.04em;cursor:pointer}
+.bot-filter-group button.selected{border-color:#dbe2e8;background:#e6ebef;color:#111820}
+.bot-empty{min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:30px 18px;border:1px dashed #35434f;border-radius:10px;text-align:center}
+.bot-empty-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid #53616d;border-radius:12px;color:#c4cdd5;font-size:23px}
+.bot-empty b{color:#e8edf1;font-size:13px}
+.bot-empty p{max-width:470px;margin:0;color:#8997a3;font-size:11px;line-height:1.7}
+.bot-notification-list{display:flex;flex-direction:column;gap:10px}
+.bot-notification-card{padding:16px 17px;border:1px solid #2a3742;border-radius:10px;background:#101821}
+.bot-notification-top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.bot-notification-tags{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.bot-event-tag,.bot-muted-tag{display:inline-flex;align-items:center;padding:6px 8px;border:1px solid #3b4a56;border-radius:5px;color:#b7c2cb;font-size:8px;font-weight:850;letter-spacing:.08em}
+.bot-event-tag.positive{border-color:rgba(40,197,139,.45);color:#28c58b}
+.bot-event-tag.negative{border-color:rgba(227,108,112,.45);color:#e36c70}
+.bot-event-tag.neutral{border-color:#46535e;color:#c4cdd4}
+.bot-notification-top time{color:#7f8d98;font-size:9px;text-align:right}
+.bot-notification-card>p{margin:13px 0;color:#e3e9ed;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.bot-notification-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding-top:11px;border-top:1px solid rgba(255,255,255,.065);color:#8795a1;font-size:9px}
+.bot-footer-meta{display:flex;justify-content:space-between;gap:12px;margin-top:13px;color:#7f8d98;font-size:9px}
+@media(max-width:950px){
+ .bot-connection-panel{grid-template-columns:1fr}
+ .bot-endpoint{padding:13px 0 0;border-left:0;border-top:1px solid #34424e}
+ .bot-archive-heading{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:700px){
+ .bot-content{padding:42px 5% 70px}
+ .bot-heading{align-items:stretch;flex-direction:column;gap:16px}
+ .bot-heading h1{font-size:42px}
+ .bot-heading .status-refresh{align-self:flex-start;min-width:140px}
+ .bot-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:13px 0}
+ .bot-stat-card{padding:14px}
+ .bot-stat-card strong{font-size:27px}
+ .bot-archive-panel{padding:15px}
+ .bot-archive-heading h2{font-size:19px}
+ .bot-filter-group{width:100%}
+ .bot-filter-group button{flex:1;padding:8px 7px;font-size:8px}
+ .bot-notification-card{padding:13px}
+ .bot-notification-top{align-items:flex-start;flex-direction:column;gap:8px}
+ .bot-notification-top time{text-align:left}
+ .bot-footer-meta{flex-direction:column}
+}
+@media(max-width:430px){
+ .bot-content{padding-top:31px}
+ .bot-stats-grid{gap:7px}
+ .bot-stat-card{padding:12px}
+ .bot-stat-card small{font-size:8px}
+ .bot-stat-card strong{font-size:24px}
+ .bot-filter-group{gap:3px}
+ .bot-filter-group button{padding:8px 4px;font-size:7px}
+}
