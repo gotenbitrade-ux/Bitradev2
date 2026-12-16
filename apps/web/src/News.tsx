@@ -119,7 +119,7 @@ const NEWS: NewsItem[] = [
   },
   {
     id: 11,
-    title: "Porsi pasokan Bitcoin yang berada dalam posisi rugi mencapai level tertinggi 11 tahun",
+    title: "Porsi pasokan Bitcoin yang berada dalam posisi rugi mencapai level tertinggi dalam 11 tahun saat BTC menghapus kenaikan mingguan pertamanya sejak Oktober",
     source: "The Block",
     time: "15 Des · 16.05 WIB",
     url: "https://www.theblock.co/news/markets/2026-12-15-share-bitcoin-supply-held-at-loss-11-year-high-btc-erases-first-weekly-gain-since-october-455632",
@@ -281,7 +281,7 @@ export default function News({ onBack, onNavigate }: {
         <b>Catatan cakupan:</b> materi yang dikirim menyebut 26 berita, tetapi hanya 15 berita dengan tautan dan informasi lengkap yang tersedia dalam pesan. Halaman ini memuat 15 berita tersebut; 11 berita lainnya belum ditambahkan agar tidak membuat judul atau ringkasan yang tidak bersumber.
       </div>
       <div className="news-method-note">
-        <b>Metode klasifikasi:</b> sentimen merupakan penilaian otomatis atas dampak berita terhadap pasar BTC, bukan sinyal trading. Berita netral digunakan saat arah dampaknya belum jelas atau hanya berupa laporan/riset tanpa katalis harga yang tegas.
+        <b>Metode klasifikasi:</b> sentimen pada daftar ini merupakan penilaian editorial berdasarkan isi berita dan potensi dampaknya terhadap pasar BTC, bukan sinyal trading atau hasil model AI yang berjalan otomatis pada setiap pembaruan. Berita netral digunakan saat arah dampaknya belum jelas atau hanya berupa laporan/riset tanpa katalis harga yang tegas.
       </div>
     </section>
   </main>;
