@@ -21,7 +21,7 @@ const marketBySymbol = new Map(marketAssets.flatMap(asset => [[asset.symbol, ass
 const marketLive = new Map(marketAssets.map(asset => [asset.symbol, {
   quote: null, lastMessageAt: null, lastSavedAt: 0, candles: new Map()
 }]));
-const binance = async (url) => { const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(\`Binance HTTP \${r.status}\`); return r.json(); };
+const binance = async (url) => { const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(`Binance HTTP ${r.status}`); return r.json(); };
 
 async function initDb() {
   if (!pool) throw new Error("DATABASE_URL is not configured");
@@ -107,12 +107,12 @@ async function initDb() {
 }
 async function saveCandle(symbol, interval, k) {
   const values = [symbol, interval, String(k.t), k.o, k.h, k.l, k.c, k.v, String(k.T), k.q ?? null, k.n ?? null];
-  await pool.query(\`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
+  await pool.query(`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
     ON CONFLICT(symbol,interval,open_time) DO UPDATE SET
       open=EXCLUDED.open,high=EXCLUDED.high,low=EXCLUDED.low,close=EXCLUDED.close,
       volume=EXCLUDED.volume,close_time=EXCLUDED.close_time,quote_volume=EXCLUDED.quote_volume,
-      trades=EXCLUDED.trades,updated_at=NOW()\`, values);
+      trades=EXCLUDED.trades,updated_at=NOW()`, values);
 }
 async function saveKlineBatch(symbol, interval, rows) {
   if (!pool || !rows.length) return;
@@ -120,14 +120,14 @@ async function saveKlineBatch(symbol, interval, rows) {
   const placeholders = rows.map((k, index) => {
     const n = index * 11;
     values.push(symbol, interval, String(k[0]), k[1], k[2], k[3], k[4], k[5], String(k[6]), k[7] ?? null, k[8] ?? null);
-    return \`($\${n+1},$\${n+2},$\${n+3},$\${n+4},$\${n+5},$\${n+6},$\${n+7},$\${n+8},$\${n+9},$\${n+10},$\${n+11})\`;
+    return `($${n+1},$${n+2},$${n+3},$${n+4},$${n+5},$${n+6},$${n+7},$${n+8},$${n+9},$${n+10},$${n+11})`;
   });
-  await pool.query(\`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
-    VALUES \${placeholders.join(",")}
+  await pool.query(`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
+    VALUES ${placeholders.join(",")}
     ON CONFLICT(symbol,interval,open_time) DO UPDATE SET
       open=EXCLUDED.open,high=EXCLUDED.high,low=EXCLUDED.low,close=EXCLUDED.close,
       volume=EXCLUDED.volume,close_time=EXCLUDED.close_time,quote_volume=EXCLUDED.quote_volume,
-      trades=EXCLUDED.trades,updated_at=NOW()\`, values);
+      trades=EXCLUDED.trades,updated_at=NOW()`, values);
 }
 function connectSpotStream() {
   const ws = new WebSocket("wss://stream.binance.com:9443/ws/btcusdt@kline_1m/btcusdt@ticker");
@@ -151,27 +151,27 @@ async function seedMarketHistory() {
     while (cursor < jobs.length) {
       const job = jobs[cursor++];
       try {
-        const rows = await binance(\`https://api.binance.com/api/v3/klines?symbol=\${job.asset.symbol}&interval=\${job.interval}&limit=500\`);
+        const rows = await binance(`https://api.binance.com/api/v3/klines?symbol=${job.asset.symbol}&interval=${job.interval}&limit=500`);
         if (!Array.isArray(rows)) throw new Error("Unexpected Binance kline response");
         await saveKlineBatch(job.asset.symbol, job.interval, rows);
-        delete state.lastErrors[\`seed_\${job.asset.symbol}_\${job.interval}\`];
+        delete state.lastErrors[`seed_${job.asset.symbol}_${job.interval}`];
       } catch (error) {
-        state.lastErrors[\`seed_\${job.asset.symbol}_\${job.interval}\`] = String(error?.message || error);
+        state.lastErrors[`seed_${job.asset.symbol}_${job.interval}`] = String(error?.message || error);
       }
     }
   });
   await Promise.all(workers);
-  await pool.query(\`DELETE FROM market_candles WHERE
+  await pool.query(`DELETE FROM market_candles WHERE
     (interval='1m' AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '30 days') * 1000)::bigint) OR
     (interval IN ('5m','15m') AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '180 days') * 1000)::bigint) OR
-    (interval IN ('1h','4h','1d') AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '400 days') * 1000)::bigint)\`);
+    (interval IN ('1h','4h','1d') AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '400 days') * 1000)::bigint)`);
   console.log("Market history seed completed for", marketAssets.length, "assets");
 }
 
 function connectMarketStreams() {
   const streams = marketAssets.flatMap(asset => [
-    \`\${asset.symbol.toLowerCase()}@ticker\`,
-    ...marketIntervals.map(interval => \`\${asset.symbol.toLowerCase()}@kline_\${interval}\`)
+    `${asset.symbol.toLowerCase()}@ticker`,
+    ...marketIntervals.map(interval => `${asset.symbol.toLowerCase()}@kline_${interval}`)
   ]);
   const endpoint = "wss://stream.binance.com:9443/stream?streams=" + streams.join("/");
   state.marketStreamStatus = "connecting";
@@ -199,7 +199,7 @@ function connectMarketStreams() {
         live.candles.set(msg.k.i, msg.k);
         if (msg.k.x && pool) {
           saveCandle(symbol, msg.k.i, msg.k).catch(error => {
-            state.lastErrors[\`save_\${symbol}_\${msg.k.i}\`] = String(error?.message || error);
+            state.lastErrors[`save_${symbol}_${msg.k.i}`] = String(error?.message || error);
           });
         }
       }
@@ -225,12 +225,12 @@ async function persistMarketQuotes() {
     const live = marketLive.get(asset.symbol);
     if (!live?.quote || now - live.lastSavedAt < 8000) continue;
     const q = live.quote;
-    await pool.query(\`INSERT INTO market_quotes(symbol,last_price,price_change_percent,high_price,low_price,volume,quote_volume,trade_count,observed_at)
+    await pool.query(`INSERT INTO market_quotes(symbol,last_price,price_change_percent,high_price,low_price,volume,quote_volume,trade_count,observed_at)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW())
       ON CONFLICT(symbol) DO UPDATE SET last_price=EXCLUDED.last_price,
       price_change_percent=EXCLUDED.price_change_percent,high_price=EXCLUDED.high_price,
       low_price=EXCLUDED.low_price,volume=EXCLUDED.volume,quote_volume=EXCLUDED.quote_volume,
-      trade_count=EXCLUDED.trade_count,observed_at=NOW()\`,
+      trade_count=EXCLUDED.trade_count,observed_at=NOW()`,
       [asset.symbol,q.lastPrice,q.priceChangePercent,q.highPrice,q.lowPrice,q.volume,q.quoteVolume,q.tradeCount]);
     live.lastSavedAt = now;
   }
@@ -280,14 +280,14 @@ async function marketsIndexPayload() {
 }
 async function marketAssetPayload(asset, interval, limit) {
   if (!pool) throw new Error("DATABASE_URL is not configured");
-  let result = await pool.query(\`SELECT symbol,interval,open_time,open,high,low,close,volume,close_time
-    FROM market_candles WHERE symbol=$1 AND interval=$2 ORDER BY open_time DESC LIMIT $3\`,
+  let result = await pool.query(`SELECT symbol,interval,open_time,open,high,low,close,volume,close_time
+    FROM market_candles WHERE symbol=$1 AND interval=$2 ORDER BY open_time DESC LIMIT $3`,
     [asset.symbol, interval, limit]);
   if (result.rows.length === 0) {
-    const seed = await binance(\`https://api.binance.com/api/v3/klines?symbol=\${asset.symbol}&interval=\${interval}&limit=\${limit}\`);
+    const seed = await binance(`https://api.binance.com/api/v3/klines?symbol=${asset.symbol}&interval=${interval}&limit=${limit}`);
     await saveKlineBatch(asset.symbol, interval, seed);
-    result = await pool.query(\`SELECT symbol,interval,open_time,open,high,low,close,volume,close_time
-      FROM market_candles WHERE symbol=$1 AND interval=$2 ORDER BY open_time DESC LIMIT $3\`,
+    result = await pool.query(`SELECT symbol,interval,open_time,open,high,low,close,volume,close_time
+      FROM market_candles WHERE symbol=$1 AND interval=$2 ORDER BY open_time DESC LIMIT $3`,
       [asset.symbol, interval, limit]);
   }
   const candles = result.rows.reverse().map(klineRecord);
