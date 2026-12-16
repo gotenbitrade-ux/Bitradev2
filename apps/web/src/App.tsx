@@ -19,7 +19,6 @@ export default function App() {
     <main className="site" id="home">
       <header className="header">
         <a href="#home" className="brand" aria-label="Bitrade home"><img src={logo} alt="Bitrade" /></a>
-        <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Buka navigasi"><span/><span/></button>
         <nav className={menuOpen ? "nav nav-open" : "nav"}>
           <a className="active" href="#home" onClick={closeMenu}>Home</a>
           <a href="#fitur" onClick={closeMenu}>Fitur</a>
@@ -32,11 +31,10 @@ export default function App() {
 
       <section className="hero">
         <div className="hero-copy">
-          <div className="eyebrow"><span/>AI CRYPTO TRADING PLATFORM</div>
           <h1>Trading Crypto<br/>Lebih Cerdas dengan<br/><strong>Bitrade</strong></h1>
           <p>Platform analisis pasar berbasis AI, strategi 8 Rule,<br className="desktop-break"/> dan simulasi trading profesional (Paper Trading).</p>
           <div className="hero-buttons"><a href="#fitur" className="primary">Mulai Gratis <span>→</span></a><a href="#demo" className="secondary">Lihat Demo</a></div>
-          <button className="live-market-button" onClick={() => setLiveMarketOpen(true)}><span className="live-market-button-icon">↗</span> LIVE MARKET</button>
+          <button className="live-market-button" onClick={() => setLiveMarketOpen(true)}>LIVE MARKET</button>
         </div>
 
         <div className="hero-art" aria-label="Ilustrasi laptop dengan dashboard trading Bitrade">
