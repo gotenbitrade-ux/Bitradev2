@@ -129,6 +129,102 @@ async function marketPayload(interval, limit) {
       futuresLongShortRatio:state.futures.globalLongShortAccountRatio?"ok":"error"
     }, errors:state.lastErrors };
 }
+
+function ema(values, period) {
+  if (values.length < period) return null;
+  const multiplier = 2 / (period + 1);
+  let value = values.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
+  for (let i = period; i < values.length; i++) value = values[i] * multiplier + value * (1 - multiplier);
+  return value;
+}
+function rsi(values, period = 14) {
+  if (values.length <= period) return null;
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+    if (change > 0) gain += change; else loss -= change;
+  }
+  let averageGain = gain / period, averageLoss = loss / period;
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    averageGain = (averageGain * (period - 1) + Math.max(change, 0)) / period;
+    averageLoss = (averageLoss * (period - 1) + Math.max(-change, 0)) / period;
+  }
+  if (averageLoss === 0) return averageGain === 0 ? 50 : 100;
+  const relativeStrength = averageGain / averageLoss;
+  return 100 - 100 / (1 + relativeStrength);
+}
+function round(value, digits = 2) {
+  if (!Number.isFinite(value)) return null;
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+function classifyRegime({ close, ema20, ema50, ema200, rsiValue, interval }) {
+  if ([close, ema20, ema50, rsiValue].some(value => !Number.isFinite(value))) return "Data belum cukup";
+  const gap = Math.abs(ema20 - ema50) / close;
+  const emaStackDown = close < ema20 && ema20 < ema50 && (!ema200 || ema50 < ema200);
+  const emaStackUp = close > ema20 && ema20 > ema50 && (!ema200 || ema50 > ema200);
+  if (gap <= 0.0025 && rsiValue >= 42 && rsiValue <= 62) return "Sideways";
+  if (emaStackDown && rsiValue < 48) return interval === "1h" ? "Bearish kuat" : "Bearish";
+  if (emaStackUp && rsiValue > 52) return interval === "1h" ? "Bullish kuat" : "Bullish";
+  if (close < ema50 && rsiValue < 50) return "Bearish";
+  if (close > ema50 && rsiValue > 50) return "Bullish";
+  return "Campuran";
+}
+async function regimeTimeframe(interval, requestedLimit) {
+  const raw = await binance(`https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=${interval}&limit=${requestedLimit}`);
+  const now = Date.now();
+  const closed = raw.filter(candle => Number(candle[6]) < now);
+  const closes = closed.map(candle => Number(candle[4]));
+  const volumes = closed.map(candle => Number(candle[5]));
+  if (closes.length < 50) throw new Error(`Data candle tertutup ${interval} belum cukup.`);
+  const ema20 = ema(closes, 20);
+  const ema50 = ema(closes, 50);
+  const ema200 = interval === "1h" ? ema(closes, 200) : null;
+  const rsiValue = rsi(closes, 14);
+  const latestVolume = volumes.at(-1);
+  const previousVolumes = volumes.slice(Math.max(0, volumes.length - 21), -1);
+  const averageVolume = previousVolumes.length
+    ? previousVolumes.reduce((sum, value) => sum + value, 0) / previousVolumes.length : null;
+  const volumeMultiple = averageVolume > 0 ? latestVolume / averageVolume : null;
+  const latest = closed.at(-1);
+  const closeTime = Number(latest[6]);
+  return {
+    interval,
+    regime: classifyRegime({ close: closes.at(-1), ema20, ema50, ema200, rsiValue, interval }),
+    price: round(closes.at(-1), 2),
+    ema20: round(ema20, 2),
+    ema50: round(ema50, 2),
+    ema200: ema200 === null ? null : round(ema200, 2),
+    rsi: round(rsiValue, 1),
+    volumeMultiple: round(volumeMultiple, 2),
+    candleCount: closed.length,
+    lastClosedCandleAt: new Date(closeTime).toISOString()
+  };
+}
+async function marketRegimePayload() {
+  const [fifteenMinute, oneHour] = await Promise.all([
+    regimeTimeframe("15m", 100),
+    regimeTimeframe("1h", 260)
+  ]);
+  const mixed = (fifteenMinute.regime === "Sideways" && oneHour.regime.startsWith("Bearish"))
+    || (oneHour.regime === "Sideways" && fifteenMinute.regime.startsWith("Bearish"))
+    || (fifteenMinute.regime === "Bullish" && oneHour.regime.startsWith("Bearish"))
+    || (fifteenMinute.regime.startsWith("Bearish") && oneHour.regime.startsWith("Bullish"));
+  const alignedBullish = fifteenMinute.regime.startsWith("Bullish") && oneHour.regime.startsWith("Bullish");
+  const alignedBearish = fifteenMinute.regime.startsWith("Bearish") && oneHour.regime.startsWith("Bearish");
+  const combined = alignedBullish ? "Bullish" : alignedBearish ? "Bearish" : mixed ? "Campuran / belum selaras" : "Campuran";
+  return {
+    source: "Binance USDⓈ-M Futures",
+    symbol: "BTCUSDT",
+    updatedAt: new Date().toISOString(),
+    combinedRegime: combined,
+    alignment: alignedBullish || alignedBearish ? "Konfirmasi tren selaras" : "Konfirmasi tren belum selaras",
+    price: fifteenMinute.price,
+    timeframes: { "15m": fifteenMinute, "1h": oneHour }
+  };
+}
+
 const server=http.createServer(async(req,res)=>{
   res.setHeader("content-type","application/json; charset=utf-8");
   res.setHeader("cache-control","no-store");
@@ -141,6 +237,9 @@ const server=http.createServer(async(req,res)=>{
       const interval=url.searchParams.get("interval")||"15m",limit=Math.min(500,Math.max(50,Number(url.searchParams.get("limit")||150)));
       if(!allowedIntervals.has(interval)||!Number.isFinite(limit)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_parameters"}));}
       const payload=await marketPayload(interval,limit);res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
+    if(url.pathname==="/api/v1/regime"){
+      const payload=await marketRegimePayload();res.writeHead(200);return res.end(JSON.stringify(payload));
     }
     if(url.pathname==="/api/v1/history"){
       const r=await pool.query("SELECT * FROM market_snapshots ORDER BY captured_at DESC LIMIT 500");
