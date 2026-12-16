@@ -1,4 +1,5 @@
 import http from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import pg from "pg";
 import WebSocket from "ws";
 
@@ -37,6 +38,24 @@ async function initDb() {
       recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS market_oi_history_timestamp_idx ON market_oi_history(timestamp DESC);
+    CREATE TABLE IF NOT EXISTS bot_notifications (
+      id BIGSERIAL PRIMARY KEY,
+      source_event_id TEXT UNIQUE,
+      source TEXT NOT NULL DEFAULT 'V1',
+      event_type TEXT NOT NULL DEFAULT 'INFO',
+      side TEXT,
+      symbol TEXT NOT NULL DEFAULT 'BTCUSDT',
+      price NUMERIC,
+      rule_number SMALLINT,
+      market_regime TEXT,
+      signal_status TEXT,
+      message TEXT NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS bot_notifications_received_at_idx ON bot_notifications(received_at DESC);
+    CREATE INDEX IF NOT EXISTS bot_notifications_event_type_idx ON bot_notifications(event_type, received_at DESC);
   `);
 }
 async function saveCandle(k) {
@@ -225,11 +244,111 @@ async function marketRegimePayload() {
   };
 }
 
+function cleanText(value, maxLength = 5000) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim().slice(0, maxLength);
+  return text || null;
+}
+function normalizeSide(value) {
+  const side = String(value || "").trim().toUpperCase();
+  if (side.includes("LONG")) return "LONG";
+  if (side.includes("SHORT")) return "SHORT";
+  return null;
+}
+async function readJsonBody(req, maxBytes = 65536) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    let size = 0;
+    let tooLarge = false;
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > maxBytes) { tooLarge = true; return; }
+      body += chunk.toString("utf8");
+    });
+    req.on("end", () => {
+      if (tooLarge) return reject(new Error("payload_too_large"));
+      try { resolve(JSON.parse(body || "{}")); }
+      catch { reject(new Error("invalid_json")); }
+    });
+    req.on("error", reject);
+  });
+}
+function validIngestToken(req) {
+  const expected = process.env.BOT_INGEST_TOKEN || "";
+  const header = req.headers.authorization || "";
+  const supplied = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!expected || !supplied) return false;
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+}
+function normalizeBotNotification(body) {
+  const input = body?.notification && typeof body.notification === "object" ? body.notification
+    : body?.data && typeof body.data === "object" ? body.data : body;
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("invalid_payload");
+  const side = normalizeSide(input.side ?? input.direction ?? input.action ?? input.position ?? input.signal);
+  const eventTypeRaw = cleanText(input.event_type ?? input.eventType ?? input.type, 40);
+  const eventType = (eventTypeRaw || (side ? "SIGNAL" : "INFO")).toUpperCase();
+  const message = cleanText(input.message ?? input.text ?? input.content ?? input.description ?? input.rawMessage, 6000);
+  if (!message) throw new Error("message_required");
+  const rawPrice = input.price ?? input.btcPrice ?? input.entryPrice;
+  const parsedPrice = rawPrice === null || rawPrice === undefined || rawPrice === "" ? null : Number(rawPrice);
+  const rawRule = input.rule_number ?? input.ruleNumber ?? input.rule;
+  const parsedRule = rawRule === null || rawRule === undefined || rawRule === "" ? null : Number(rawRule);
+  const rawTime = input.occurred_at ?? input.occurredAt ?? input.timestamp ?? input.createdAt ?? input.time;
+  const parsedTime = rawTime === null || rawTime === undefined ? NaN : new Date(rawTime).getTime();
+  return {
+    sourceEventId: cleanText(input.source_event_id ?? input.sourceEventId ?? input.eventId ?? input.id, 180),
+    source: cleanText(input.source ?? input.sourceName, 60) || "V1",
+    eventType: eventType.slice(0, 40),
+    side,
+    symbol: (cleanText(input.symbol ?? input.pair, 30) || "BTCUSDT").toUpperCase(),
+    price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? String(parsedPrice) : null,
+    ruleNumber: Number.isInteger(parsedRule) && parsedRule >= 1 && parsedRule <= 8 ? parsedRule : null,
+    marketRegime: cleanText(input.market_regime ?? input.marketRegime ?? input.regime, 100),
+    signalStatus: cleanText(input.signal_status ?? input.signalStatus ?? input.status ?? input.decision, 80),
+    message,
+    occurredAt: Number.isFinite(parsedTime) ? new Date(parsedTime).toISOString() : new Date().toISOString(),
+    payload: body
+  };
+}
+async function botNotificationsPayload(limit) {
+  if (!pool) throw new Error("DATABASE_URL is not configured");
+  const [items, summary] = await Promise.all([
+    pool.query(`SELECT id, source_event_id, source, event_type, side, symbol, price,
+      rule_number, market_regime, signal_status, message, occurred_at, received_at
+      FROM bot_notifications ORDER BY received_at DESC, id DESC LIMIT $1`, [limit]),
+    pool.query(`SELECT
+      COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE received_at >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta'))::int AS today,
+      COUNT(*) FILTER (WHERE UPPER(COALESCE(side, '')) = 'LONG' OR UPPER(event_type) = 'LONG')::int AS long,
+      COUNT(*) FILTER (WHERE UPPER(COALESCE(side, '')) = 'SHORT' OR UPPER(event_type) = 'SHORT')::int AS short,
+      COUNT(*) FILTER (WHERE event_type ILIKE '%REJECT%' OR COALESCE(signal_status, '') ILIKE '%REJECT%')::int AS rejected,
+      MAX(received_at) AS last_received_at
+      FROM bot_notifications`)
+  ]);
+  const stats = summary.rows[0] || {};
+  return {
+    source: "Bitrade V2 PostgreSQL",
+    ingestEnabled: Boolean(process.env.BOT_INGEST_TOKEN),
+    notifications: items.rows,
+    stats: {
+      total: Number(stats.total || 0),
+      today: Number(stats.today || 0),
+      long: Number(stats.long || 0),
+      short: Number(stats.short || 0),
+      rejected: Number(stats.rejected || 0),
+      lastReceivedAt: stats.last_received_at || null
+    }
+  };
+}
 const server=http.createServer(async(req,res)=>{
   res.setHeader("content-type","application/json; charset=utf-8");
   res.setHeader("cache-control","no-store");
   res.setHeader("access-control-allow-origin","*");
-  if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-methods":"GET, OPTIONS"});return res.end();}
+  res.setHeader("access-control-allow-methods","GET, POST, OPTIONS");
+  res.setHeader("access-control-allow-headers","content-type, authorization");
+  if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}
   const url=new URL(req.url,"http://localhost");
   try {
     if(url.pathname==="/health"){res.writeHead(pool?200:503);return res.end(JSON.stringify({service:"bitrade-v2-market-data",status:pool?"ok":"database_not_configured",source:"Binance",startedAt:state.startedAt,lastSpotMessageAt:state.lastSpotMessageAt,lastSnapshotAt:state.lastSnapshotAt,errors:state.lastErrors}));}
@@ -237,6 +356,37 @@ const server=http.createServer(async(req,res)=>{
       const interval=url.searchParams.get("interval")||"15m",limit=Math.min(500,Math.max(50,Number(url.searchParams.get("limit")||150)));
       if(!allowedIntervals.has(interval)||!Number.isFinite(limit)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_parameters"}));}
       const payload=await marketPayload(interval,limit);res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
+    if(url.pathname==="/api/v1/bot/notifications" && req.method==="GET"){
+      const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||100)));
+      if(!Number.isInteger(limit)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_limit"}));}
+      const payload=await botNotificationsPayload(limit);
+      res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
+    if(url.pathname==="/api/v1/bot/notifications" && req.method==="POST"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      if(!process.env.BOT_INGEST_TOKEN){res.writeHead(503);return res.end(JSON.stringify({error:"ingest_not_configured"}));}
+      if(!validIngestToken(req)){res.writeHead(401);return res.end(JSON.stringify({error:"unauthorized"}));}
+      let rawBody;
+      try { rawBody=await readJsonBody(req); }
+      catch(e) {
+        const status=e.message==="payload_too_large"?413:400;
+        res.writeHead(status);return res.end(JSON.stringify({error:e.message}));
+      }
+      let item;
+      try { item=normalizeBotNotification(rawBody); }
+      catch(e) { res.writeHead(400);return res.end(JSON.stringify({error:e.message})); }
+      const saved=await pool.query(`INSERT INTO bot_notifications
+        (source_event_id,source,event_type,side,symbol,price,rule_number,market_regime,signal_status,message,payload,occurred_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12)
+        ON CONFLICT(source_event_id) DO UPDATE SET
+          source=EXCLUDED.source,event_type=EXCLUDED.event_type,side=EXCLUDED.side,
+          symbol=EXCLUDED.symbol,price=EXCLUDED.price,rule_number=EXCLUDED.rule_number,
+          market_regime=EXCLUDED.market_regime,signal_status=EXCLUDED.signal_status,
+          message=EXCLUDED.message,payload=EXCLUDED.payload,occurred_at=EXCLUDED.occurred_at
+        RETURNING id,source_event_id,received_at`,
+        [item.sourceEventId,item.source,item.eventType,item.side,item.symbol,item.price,item.ruleNumber,item.marketRegime,item.signalStatus,item.message,JSON.stringify(item.payload),item.occurredAt]);
+      res.writeHead(201);return res.end(JSON.stringify({status:"stored",notification:saved.rows[0]}));
     }
     if(url.pathname==="/api/v1/regime"){
       const payload=await marketRegimePayload();res.writeHead(200);return res.end(JSON.stringify(payload));
