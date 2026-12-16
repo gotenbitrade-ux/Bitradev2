@@ -68,6 +68,7 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -87,7 +88,7 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
     void load();
     const timer = window.setInterval(() => void load(), 15000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [interval]);
+  }, [interval, refreshKey]);
 
   const candles = data?.candles || [];
   const latestCandle = candles[candles.length-1];
@@ -107,7 +108,7 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
     <section className="live-market-content live-market-dashboard">
       <div className="market-title-row"><div><div className="section-kicker">BITRADE · MARKET INTELLIGENCE · BINANCE ONLY</div><h1>Live Market</h1><p>BTC/USDT · Spot chart dan data derivatif Binance USDⓈ-M Futures.</p></div><div className="market-connection"><span className={data?"status-dot status-live":"status-dot"}/>{data?"BINANCE DATA":"CONNECTING"}</div></div>
       {error && <div className="market-alert">{error}</div>}
-      <div className="market-price-row"><div><small>BTC/USDT LAST PRICE · BINANCE SPOT</small><strong>{price?"$"+number(price,2):"—"}</strong><span className={Number(change)>=0?"positive":"negative"}>{change!==undefined?number(change,2)+"% (24h)":"24h change unavailable"}</span></div><div className="market-update">Last API update<br/><b>{lastUpdated?new Date(lastUpdated).toLocaleTimeString("id-ID"):"—"}</b><button onClick={()=>{setLoading(true);setIntervalValue(v=>v);}}>Refresh on next cycle</button></div></div>
+      <div className="market-price-row"><div><small>BTC/USDT LAST PRICE · BINANCE SPOT</small><strong>{price?"$"+number(price,2):"—"}</strong><span className={Number(change)>=0?"positive":"negative"}>{change!==undefined?number(change,2)+"% (24h)":"24h change unavailable"}</span></div><div className="market-update">Last API update<br/><b>{lastUpdated?new Date(lastUpdated).toLocaleTimeString("id-ID"):"—"}</b><button onClick={()=>{setLoading(true);setRefreshKey(v=>v+1);}}>Refresh now</button></div></div>
       <div className="market-metrics-grid">
         <Metric label="Open Interest · USD value" value={oiValue? "$"+compact(oiValue):"—"} detail={oi?.timestamp?"Binance Futures · "+time(oi.timestamp):"Historical OI value unavailable"} status={data?.dataStatus.futuresOpenInterestHistory||"error"}/>
         <Metric label="Funding Rate" value={funding!==undefined?number(Number(funding)*100,4)+"%":"—"} detail={data?.futures.premiumIndex?.nextFundingTime?"Next funding · "+time(data.futures.premiumIndex.nextFundingTime):"Binance USDⓈ-M perpetual"} status={data?.dataStatus.futuresPremiumIndex||"error"}/>
