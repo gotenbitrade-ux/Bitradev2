@@ -106,7 +106,6 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
       <button className="live-market-back" onClick={onBack}>← Kembali ke Home</button>
     </header>
     <section className="live-market-content live-market-dashboard">
-      <div className="market-title-row"><div><div className="section-kicker">BITRADE · MARKET INTELLIGENCE · BINANCE ONLY</div><h1>Live Market</h1><p>BTC/USDT · Spot chart dan data derivatif Binance USDⓈ-M Futures.</p></div><div className="market-connection"><span className={data?"status-dot status-live":"status-dot"}/>{data?"BINANCE DATA":"CONNECTING"}</div></div>
       {error && <div className="market-alert">{error}</div>}
       <div className="market-price-row"><div><small>BTC/USDT LAST PRICE · BINANCE SPOT</small><strong>{price?"$"+number(price,2):"—"}</strong><span className={Number(change)>=0?"positive":"negative"}>{change!==undefined?number(change,2)+"% (24h)":"24h change unavailable"}</span></div><div className="market-update">Last API update<br/><b>{lastUpdated?new Date(lastUpdated).toLocaleTimeString("id-ID"):"—"}</b><button onClick={()=>{setLoading(true);setRefreshKey(v=>v+1);}}>Refresh now</button></div></div>
       <div className="market-metrics-grid">
