@@ -2,12 +2,18 @@
   "name": "bitrade-v2",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/web", "apps/worker"],
+  "workspaces": [
+    "apps/web",
+    "apps/worker",
+    "packages/shared"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace @bitrade-v2/web",
     "dev:worker": "npm run dev --workspace @bitrade-v2/worker",
-    "build": "npm run build --workspace @bitrade-v2/web && npm run typecheck --workspace @bitrade-v2/worker",
-    "typecheck": "npm run typecheck --workspace @bitrade-v2/web && npm run typecheck --workspace @bitrade-v2/worker"
+    "build": "npm run build --workspace @bitrade-v2/shared && npm run build --workspace @bitrade-v2/web && npm run typecheck --workspace @bitrade-v2/worker",
+    "typecheck": "npm run typecheck --workspace @bitrade-v2/shared && npm run typecheck --workspace @bitrade-v2/web && npm run typecheck --workspace @bitrade-v2/worker"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
