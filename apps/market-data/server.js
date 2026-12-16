@@ -286,8 +286,8 @@ function normalizeBotNotification(body) {
   const input = body?.notification && typeof body.notification === "object" ? body.notification
     : body?.data && typeof body.data === "object" ? body.data : body;
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("invalid_payload");
-  const side = normalizeSide(input.side ?? input.direction ?? input.action ?? input.position ?? input.signal);
   const eventTypeRaw = cleanText(input.event_type ?? input.eventType ?? input.type, 40);
+  const side = normalizeSide(input.side ?? input.direction ?? input.action ?? input.position ?? input.signal ?? eventTypeRaw);
   const eventType = (eventTypeRaw || (side ? "SIGNAL" : "INFO")).toUpperCase();
   const message = cleanText(input.message ?? input.text ?? input.content ?? input.description ?? input.rawMessage, 6000);
   if (!message) throw new Error("message_required");
