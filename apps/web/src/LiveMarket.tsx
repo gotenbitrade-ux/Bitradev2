@@ -18,7 +18,7 @@ type MarketPayload = {
   errors: Record<string, string | null>;
 };
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://bitrade-v2-market-data-production.up.railway.app").replace(/\/$/, "");
 const INTERVALS = ["5m", "15m", "1h", "4h", "1d"];
 
 const number = (value?: string | number | null, digits = 2) => {
