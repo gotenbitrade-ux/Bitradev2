@@ -27,7 +27,7 @@ function RuleCard({ rule }: { rule: typeof RULES[number] }) {
     <p>{rule.body}</p><div className="playbook-focus"><b>Fokus:</b> {rule.focus}</div>
   </article>;
 }
-export default function EightRule({ onBack, onNavigate }: { onBack: () => void; onNavigate: (page: "market" | "rules" | "news") => void }) {
+export default function EightRule({ onBack, onNavigate }: { onBack: () => void; onNavigate: (page: "market" | "rules" | "news" | "status") => void }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot | null>(null);
   const [apiStatus, setApiStatus] = useState("Memuat snapshot Binance…");
   useEffect(() => {
@@ -62,6 +62,7 @@ export default function EightRule({ onBack, onNavigate }: { onBack: () => void; 
         <button className="workspace-nav-link" onClick={() => onNavigate("market")}>Live Market</button>
         <button className="workspace-nav-link active" onClick={() => onNavigate("rules")}>8 Rule Strategy</button>
         <button className="workspace-nav-link" onClick={() => onNavigate("news")}>News</button>
+        <button className="workspace-nav-link" onClick={() => onNavigate("status")}>Status</button>
       </nav>
       <button className="live-market-back workspace-home" onClick={onBack}>← Home</button>
     </header>
