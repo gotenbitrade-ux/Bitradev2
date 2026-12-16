@@ -37,17 +37,21 @@ function FeatureIcon({ name }: { name: FeatureIconName }) {
     case "shield": return <svg {...common}><path d="M16 3 27 7v8.2c0 6.2-4.5 10.8-11 13.8C9.5 26 5 21.4 5 15.2V7l11-4Z" /><path d="m11.5 15.8 3.1 3.1 6.2-6.4" /></svg>;
   }
 }
-function SiteHeader({ marketPage = false }: { marketPage?: boolean }) {
+type AppPage = "home" | "markets" | "bot";
+function SiteHeader({ page = "home" }: { page?: AppPage }) {
+  const ctaHref = page === "home" ? "/markets" : page === "markets" ? "/" : "/markets";
+  const ctaLabel = page === "home" ? "Mulai Sekarang" : page === "markets" ? "Kembali ke Home" : "Buka Markets";
   return (
     <header className="site-header">
       <a className="brand" href="/" aria-label="BITRADE.HOMES home"><BrandMark /><span className="brand-name"><strong>BITRADE</strong><span>.HOMES</span></span></a>
       <nav className="primary-nav" aria-label="Navigasi utama">
-        <a className={"nav-link " + (!marketPage ? "active" : "")} href="/">Home</a>
-        <a className={"nav-link " + (marketPage ? "active" : "")} href="/markets">Markets</a>
+        <a className={"nav-link " + (page === "home" ? "active" : "")} href="/">Home</a>
+        <a className={"nav-link " + (page === "markets" ? "active" : "")} href="/markets">Markets</a>
+        <a className={"nav-link " + (page === "bot" ? "active" : "")} href="/bot">Bot</a>
         <a className="nav-link" href="/#features">Fitur</a>
         <a className="nav-link" href="/#about">Tentang</a>
       </nav>
-      <a className="header-cta" href={marketPage ? "/" : "/markets"}>{marketPage ? "Kembali ke Home" : "Mulai Sekarang"}</a>
+      <a className="header-cta" href={ctaHref}>{ctaLabel}</a>
     </header>
   );
 }
@@ -169,7 +173,7 @@ function MarketsPage() {
 
   return (
     <div className="markets-page">
-      <SiteHeader marketPage />
+      <SiteHeader page="markets" />
       <main className="markets-main">
         <div className="markets-heading">
           <div><p className="eyebrow">BINANCE SPOT MARKET DATA</p><h1>Markets</h1><p>Pilih satu market untuk melihat chart. Semua market tetap dipantau oleh collector di server.</p></div>
@@ -197,7 +201,319 @@ function MarketsPage() {
     </div>
   );
 }
+
+type BotNotification = {
+  id: number;
+  source_event_id: string | null;
+  source: string;
+  event_type: string;
+  side: string | null;
+  symbol: string;
+  price: string | number | null;
+  rule_number: number | null;
+  market_regime: string | null;
+  signal_status: string | null;
+  message: string;
+  occurred_at: string;
+  received_at: string;
+  payload?: {
+    payload?: {
+      market_key?: string;
+      display_pair?: string;
+      score?: { long?: number; short?: number };
+      indicators?: Record<string, number | string | null>;
+      snapshot_8r?: {
+        rule_8r?: string;
+        price24h_pct?: number;
+        oi24h_pct?: number;
+        market_regime?: string;
+      } | null;
+      crowding_warning?: string | null;
+      funding_warning?: string | null;
+      delivery?: { channel?: string; telegram?: boolean };
+      execution?: { paper_trade_opened?: boolean; live_trade_opened?: boolean };
+    };
+  };
+};
+type BotFeed = {
+  source: string;
+  ingestEnabled: boolean;
+  notifications: BotNotification[];
+  stats: { total: number; today: number; long: number; short: number; rejected: number; lastReceivedAt: string | null };
+};
+const MARKET_LABELS: Record<string, string> = {
+  ETHUSDT: "ETH",
+  SOLUSDT: "SOL",
+  HYPEUSDT: "HYPE",
+  BNBUSDT: "BNB",
+  PAXGUSDT: "XAU",
+};
+const BOT_MARKET_FILTERS = ["ALL", "ETH", "SOL", "HYPE", "BNB", "XAU"] as const;
+
+function formatBotPrice(value: unknown) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: number >= 100 ? 2 : number >= 1 ? 4 : 6,
+  }).format(number);
+}
+function formatBotTime(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+function getSignalSide(item: BotNotification) {
+  const value = (item.side || item.event_type || "").toUpperCase();
+  if (value.includes("LONG")) return "LONG";
+  if (value.includes("SHORT")) return "SHORT";
+  return "INFO";
+}
+function signalMarket(item: BotNotification) {
+  const nested = item.payload?.payload;
+  return nested?.market_key || MARKET_LABELS[item.symbol] || item.symbol.replace("USDT", "");
+}
+function indicatorRows(item: BotNotification) {
+  const indicators = item.payload?.payload?.indicators || {};
+  const snapshot = item.payload?.payload?.snapshot_8r;
+  const rows: { label: string; value: string }[] = [];
+  const add = (label: string, value: unknown, suffix = "") => {
+    if (value === null || value === undefined || value === "") return;
+    const number = Number(value);
+    rows.push({ label, value: (Number.isFinite(number) ? number.toLocaleString("en-US", { maximumFractionDigits: 4 }) : String(value)) + suffix });
+  };
+  add("RSI 15m", indicators.rsi_15m);
+  add("EMA 20 / 50 · 15m", indicators.ema20_15m && indicators.ema50_15m ? formatBotPrice(indicators.ema20_15m) + " / " + formatBotPrice(indicators.ema50_15m) : null);
+  add("Volume / avg", indicators.volume_ratio_15m, "x");
+  add("Open Interest", indicators.oi_usd, " USD");
+  add("Perubahan OI", indicators.oi_change_since_previous_scan_pct, "%");
+  add("Funding Rate", indicators.funding_rate, "");
+  add("Long / Short", indicators.long_short_ratio);
+  add("Perubahan harga 24h", snapshot?.price24h_pct, "%");
+  add("Perubahan OI 24h", snapshot?.oi24h_pct, "%");
+  return rows;
+}
+
+function BotNotificationsPage() {
+  const [feed, setFeed] = useState<BotFeed | null>(null);
+  const [selectedMarket, setSelectedMarket] = useState<(typeof BOT_MARKET_FILTERS)[number]>("ALL");
+  const [selectedSide, setSelectedSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [lastUpdated, setLastUpdated] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+    const load = async (initial = false) => {
+      if (inFlight) return;
+      inFlight = true;
+      if (active && !initial) setRefreshing(true);
+      try {
+        const response = await fetch(MARKET_DATA_URL + "/api/v1/bot/notifications?limit=100", {
+          headers: { accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Bot notification API returned HTTP " + response.status);
+        const result = await response.json() as BotFeed;
+        if (!Array.isArray(result.notifications)) throw new Error("Format data notifikasi tidak dikenali.");
+        if (active) {
+          setFeed(result);
+          setError("");
+          setLastUpdated(new Date().toISOString());
+          setLoading(false);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Tidak dapat mengambil notifikasi bot.");
+          setLoading(false);
+        }
+      } finally {
+        inFlight = false;
+        if (active) setRefreshing(false);
+      }
+    };
+    setLoading(true);
+    load(true);
+    const timer = window.setInterval(() => load(false), 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const notifications = feed?.notifications || [];
+  const filtered = notifications.filter(item => {
+    const marketMatch = selectedMarket === "ALL" || signalMarket(item) === selectedMarket;
+    const side = getSignalSide(item);
+    const sideMatch = selectedSide === "ALL" || side === selectedSide;
+    return marketMatch && sideMatch;
+  });
+  const stats = feed?.stats || { total: 0, today: 0, long: 0, short: 0, rejected: 0, lastReceivedAt: null };
+
+  return (
+    <div className="bot-page">
+      <SiteHeader page="bot" />
+      <main className="bot-main">
+        <section className="bot-page-heading">
+          <div>
+            <p className="eyebrow">BOT ACTIVITY CENTER</p>
+            <h1>Bot Notifications</h1>
+            <p>Riwayat sinyal dari mesin BITRADE untuk lima market. Semua notifikasi disimpan di website, tanpa pengiriman ke Telegram.</p>
+          </div>
+          <div className={"bot-connection-pill " + (feed ? "connected" : "disconnected")}>
+            <span className="bot-connection-dot" />
+            {feed ? "Notification log connected" : loading ? "Connecting" : "Connection unavailable"}
+          </div>
+        </section>
+
+        <section className="bot-overview">
+          <article className="bot-overview-card bot-overview-primary">
+            <span className="bot-overview-label">TOTAL NOTIFICATIONS</span>
+            <strong>{stats.total.toLocaleString("id-ID")}</strong>
+            <span className="bot-overview-caption">Tercatat di PostgreSQL</span>
+          </article>
+          <article className="bot-overview-card">
+            <span className="bot-overview-label">TODAY</span>
+            <strong>{stats.today.toLocaleString("id-ID")}</strong>
+            <span className="bot-overview-caption">Notifikasi hari ini · WIB</span>
+          </article>
+          <article className="bot-overview-card">
+            <span className="bot-overview-label">LONG SIGNALS</span>
+            <strong className="bot-number-long">{stats.long.toLocaleString("id-ID")}</strong>
+            <span className="bot-overview-caption">Sinyal LONG tersimpan</span>
+          </article>
+          <article className="bot-overview-card">
+            <span className="bot-overview-label">SHORT SIGNALS</span>
+            <strong className="bot-number-short">{stats.short.toLocaleString("id-ID")}</strong>
+            <span className="bot-overview-caption">Sinyal SHORT tersimpan</span>
+          </article>
+        </section>
+
+        <section className="bot-log-panel">
+          <div className="bot-log-header">
+            <div>
+              <h2>Signal History</h2>
+              <p>Menampilkan hingga 100 notifikasi terbaru.</p>
+            </div>
+            <div className="bot-log-meta">
+              <span className="bot-log-source"><span className="bot-source-dot" /> PostgreSQL</span>
+              <span>{refreshing ? "Refreshing…" : "Updated " + (lastUpdated ? new Date(lastUpdated).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta" }) : "—")}</span>
+            </div>
+          </div>
+
+          <div className="bot-filters">
+            <div className="bot-filter-group" aria-label="Filter market">
+              {BOT_MARKET_FILTERS.map(market => (
+                <button key={market} type="button" className={"bot-filter-button " + (selectedMarket === market ? "selected" : "")} onClick={() => setSelectedMarket(market)}>
+                  {market === "ALL" ? "All markets" : market}
+                </button>
+              ))}
+            </div>
+            <div className="bot-filter-group bot-side-filters" aria-label="Filter arah sinyal">
+              {(["ALL", "LONG", "SHORT"] as const).map(side => (
+                <button key={side} type="button" className={"bot-filter-button " + (selectedSide === side ? "selected" : "")} onClick={() => setSelectedSide(side)}>
+                  {side === "ALL" ? "All signals" : side}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error ? (
+            <div className="bot-state-message bot-state-error">
+              <strong>Notifikasi belum dapat dimuat.</strong>
+              <span>{error}</span>
+              <a href="/markets">Kembali ke Markets</a>
+            </div>
+          ) : loading ? (
+            <div className="bot-state-message">Mengambil riwayat notifikasi dari database…</div>
+          ) : filtered.length === 0 ? (
+            <div className="bot-empty-state">
+              <span className="bot-empty-icon">↗</span>
+              <strong>{notifications.length === 0 ? "Belum ada notifikasi bot" : "Tidak ada notifikasi untuk filter ini"}</strong>
+              <span>{notifications.length === 0 ? "Saat bot menghasilkan sinyal yang terkonfirmasi, catatannya akan muncul otomatis di sini." : "Pilih market atau arah sinyal yang lain untuk melihat catatan."}</span>
+            </div>
+          ) : (
+            <div className="bot-notification-list">
+              {filtered.map(item => {
+                const side = getSignalSide(item);
+                const market = signalMarket(item);
+                const detail = item.payload?.payload;
+                const scores = detail?.score;
+                const indicatorData = indicatorRows(item);
+                return (
+                  <article className="bot-notification-item" key={item.id}>
+                    <div className="bot-notification-main">
+                      <div className="bot-notification-market">
+                        <span className="bot-market-badge">{market}</span>
+                        <div>
+                          <strong>{item.symbol}</strong>
+                          <span>{item.source || "BITRADE BOT"}</span>
+                        </div>
+                      </div>
+                      <div className="bot-signal-kind">
+                        <span className={"bot-side-badge " + (side === "LONG" ? "long" : side === "SHORT" ? "short" : "info")}>{side === "INFO" ? item.event_type : side}</span>
+                        <span className="bot-confirmed-label">{item.signal_status || "RECORDED"}</span>
+                      </div>
+                      <div className="bot-notification-price">
+                        <span>Signal price</span>
+                        <strong>{item.price ? formatBotPrice(item.price) : "—"} <small>USDT</small></strong>
+                      </div>
+                      <div className="bot-notification-time">
+                        <span>Signal time · WIB</span>
+                        <strong>{formatBotTime(item.occurred_at)}</strong>
+                        <small>Received {formatBotTime(item.received_at)}</small>
+                      </div>
+                      <details className="bot-notification-details">
+                        <summary>Lihat detail sinyal <span>+</span></summary>
+                        <div className="bot-detail-content">
+                          <div className="bot-detail-topline">
+                            <div><span>LONG SCORE</span><strong className="bot-number-long">{scores?.long ?? "—"}</strong></div>
+                            <div><span>SHORT SCORE</span><strong className="bot-number-short">{scores?.short ?? "—"}</strong></div>
+                            <div><span>8 RULE</span><strong>{detail?.snapshot_8r?.rule_8r || (item.rule_number ? "Rule #" + item.rule_number : "—")}</strong></div>
+                            <div><span>MARKET REGIME</span><strong>{item.market_regime || detail?.snapshot_8r?.market_regime || "—"}</strong></div>
+                          </div>
+                          {indicatorData.length > 0 && (
+                            <div className="bot-indicator-grid">
+                              {indicatorData.map(row => <div key={row.label}><span>{row.label}</span><strong>{row.value}</strong></div>)}
+                            </div>
+                          )}
+                          <p className="bot-signal-message">{item.message}</p>
+                          {detail?.crowding_warning && <p className="bot-warning-note">{detail.crowding_warning}</p>}
+                          {detail?.funding_warning && <p className="bot-warning-note">{detail.funding_warning}</p>}
+                          <div className="bot-delivery-note"><span>Delivery: Website only</span><span>Telegram: Disabled</span><span>Paper position: Not opened by scanner</span></div>
+                        </div>
+                      </details>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          <div className="bot-log-footer">
+            <span>{filtered.length} of {notifications.length} notifications shown</span>
+            <span>Auto refresh every 10 seconds · Limit 100</span>
+          </div>
+        </section>
+        <p className="bot-page-footnote">Halaman ini adalah arsip sinyal dari scanner. Membuka notifikasi tidak membuka posisi; eksekusi paper trade akan dikelola oleh mesin terpisah.</p>
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
-  const isMarketsPage = window.location.pathname.replace(/\/+$/, "") === "/markets";
-  return isMarketsPage ? <MarketsPage /> : <HomePage />;
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/bot") return <BotNotificationsPage />;
+  if (path === "/markets") return <MarketsPage />;
+  return <HomePage />;
 }

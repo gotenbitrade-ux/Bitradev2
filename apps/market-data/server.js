@@ -559,7 +559,7 @@ async function botNotificationsPayload(limit) {
   if (!pool) throw new Error("DATABASE_URL is not configured");
   const [items, summary] = await Promise.all([
     pool.query(`SELECT id, source_event_id, source, event_type, side, symbol, price,
-      rule_number, market_regime, signal_status, message, occurred_at, received_at
+      rule_number, market_regime, signal_status, message, payload, occurred_at, received_at
       FROM bot_notifications ORDER BY received_at DESC, id DESC LIMIT $1`, [limit]),
     pool.query(`SELECT
       COUNT(*)::int AS total,
