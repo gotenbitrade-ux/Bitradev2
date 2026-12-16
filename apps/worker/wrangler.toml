@@ -12,5 +12,5 @@ TRADING_MODE = "paper"
 [[d1_databases]]
 binding = "DB"
 database_name = "bitrade-v2-db"
-database_id = "REPLACE_WITH_NEW_V2_D1_DATABASE_ID"
+database_id = "bdf0524f-7c18-41d8-8127-aa356590be65"
 migrations_dir = "../../migrations"
