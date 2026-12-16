@@ -1,5 +1,5 @@
 import http from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "node:crypto";
 import pg from "pg";
 import WebSocket from "ws";
 
@@ -56,6 +56,15 @@ async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS bot_notifications_received_at_idx ON bot_notifications(received_at DESC);
     CREATE INDEX IF NOT EXISTS bot_notifications_event_type_idx ON bot_notifications(event_type, received_at DESC);
+    CREATE TABLE IF NOT EXISTS telegram_config (
+      id SMALLINT PRIMARY KEY CHECK (id = 1),
+      bot_token_ciphertext TEXT NOT NULL,
+      bot_token_iv TEXT NOT NULL,
+      bot_token_auth_tag TEXT NOT NULL,
+      chat_id TEXT NOT NULL,
+      bot_username TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 }
 async function saveCandle(k) {
@@ -342,12 +351,91 @@ async function botNotificationsPayload(limit) {
     }
   };
 }
+function telegramEncryptionKey() {
+  const key = Buffer.from(process.env.TELEGRAM_ENCRYPTION_KEY || "", "hex");
+  if (key.length !== 32) throw new Error("telegram_encryption_not_configured");
+  return key;
+}
+function encryptTelegramToken(token) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", telegramEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  return { ciphertext: ciphertext.toString("base64"), iv: iv.toString("hex"), authTag: cipher.getAuthTag().toString("hex") };
+}
+function decryptTelegramToken(row) {
+  const decipher = createDecipheriv("aes-256-gcm", telegramEncryptionKey(), Buffer.from(row.bot_token_iv, "hex"));
+  decipher.setAuthTag(Buffer.from(row.bot_token_auth_tag, "hex"));
+  return Buffer.concat([decipher.update(Buffer.from(row.bot_token_ciphertext, "base64")), decipher.final()]).toString("utf8");
+}
+function validTelegramSettingsKey(req) {
+  const expected = process.env.TELEGRAM_SETTINGS_KEY || "";
+  const supplied = req.headers["x-telegram-settings-key"] || "";
+  if (!expected || typeof supplied !== "string" || !supplied) return false;
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+async function telegramApi(token, method, body) {
+  const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(body || {}), signal: AbortSignal.timeout(10000)
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) {
+    const description = cleanText(result?.description, 160) || ("HTTP " + response.status);
+    throw new Error("telegram_api_error: " + description);
+  }
+  return result.result;
+}
+async function readTelegramConfig() {
+  const result = await pool.query("SELECT * FROM telegram_config WHERE id = 1");
+  const row = result.rows[0];
+  if (!row) return null;
+  return { ...row, botToken: decryptTelegramToken(row) };
+}
+function maskChatId(value) {
+  const text = String(value || "");
+  return text.length <= 4 ? "••••" : "••••" + text.slice(-4);
+}
+async function telegramStatusPayload() {
+  const result = await pool.query("SELECT chat_id, bot_username, updated_at FROM telegram_config WHERE id = 1");
+  const row = result.rows[0] || null;
+  const key = process.env.TELEGRAM_ENCRYPTION_KEY || "";
+  return {
+    configured: Boolean(row),
+    settingsReady: Boolean(process.env.TELEGRAM_SETTINGS_KEY && /^[a-f0-9]{64}$/i.test(key)),
+    botUsername: row?.bot_username || null,
+    maskedChatId: row ? maskChatId(row.chat_id) : null,
+    updatedAt: row?.updated_at || null
+  };
+}
+function formatTelegramNotification(item) {
+  const side = item.side || item.eventType || "INFO";
+  const lines = [
+    "BITRADE V2 · " + side,
+    "Pair: " + (item.symbol || "BTCUSDT"),
+    item.price ? "Price: $" + Number(item.price).toLocaleString("en-US") : null,
+    item.ruleNumber ? "Rule: #" + item.ruleNumber : null,
+    item.marketRegime ? "Market Regime: " + item.marketRegime : null,
+    item.signalStatus ? "Status: " + item.signalStatus : null,
+    "", item.message
+  ].filter(value => value !== null);
+  return lines.join("\n").slice(0, 4096);
+}
+async function forwardBotNotificationToTelegram(item) {
+  const config = await readTelegramConfig();
+  if (!config) return { configured: false, sent: false };
+  await telegramApi(config.botToken, "sendMessage", {
+    chat_id: config.chat_id, text: formatTelegramNotification(item), disable_web_page_preview: true
+  });
+  return { configured: true, sent: true };
+}
+
 const server=http.createServer(async(req,res)=>{
   res.setHeader("content-type","application/json; charset=utf-8");
   res.setHeader("cache-control","no-store");
   res.setHeader("access-control-allow-origin","*");
   res.setHeader("access-control-allow-methods","GET, POST, OPTIONS");
-  res.setHeader("access-control-allow-headers","content-type, authorization");
+  res.setHeader("access-control-allow-headers","content-type, authorization, x-telegram-settings-key");
   if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}
   const url=new URL(req.url,"http://localhost");
   try {
@@ -356,6 +444,57 @@ const server=http.createServer(async(req,res)=>{
       const interval=url.searchParams.get("interval")||"15m",limit=Math.min(500,Math.max(50,Number(url.searchParams.get("limit")||150)));
       if(!allowedIntervals.has(interval)||!Number.isFinite(limit)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_parameters"}));}
       const payload=await marketPayload(interval,limit);res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
+    if(url.pathname==="/api/v1/telegram/status" && req.method==="GET"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      const payload=await telegramStatusPayload();
+      res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
+    if(url.pathname==="/api/v1/telegram/config" && req.method==="POST"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      if(!process.env.TELEGRAM_SETTINGS_KEY || !process.env.TELEGRAM_ENCRYPTION_KEY){res.writeHead(503);return res.end(JSON.stringify({error:"telegram_settings_not_configured"}));}
+      if(!validTelegramSettingsKey(req)){res.writeHead(401);return res.end(JSON.stringify({error:"unauthorized"}));}
+      let body;
+      try { body=await readJsonBody(req, 8192); }
+      catch(e) { res.writeHead(400);return res.end(JSON.stringify({error:e.message})); }
+      const botToken=cleanText(body?.botToken, 300);
+      const chatId=cleanText(body?.chatId, 100);
+      if(!botToken || !chatId){res.writeHead(400);return res.end(JSON.stringify({error:"bot_token_and_chat_id_required"}));}
+      if(!/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_bot_token_format"}));}
+      try {
+        const bot=await telegramApi(botToken,"getMe",{});
+        const encrypted=encryptTelegramToken(botToken);
+        await pool.query(`INSERT INTO telegram_config(id,bot_token_ciphertext,bot_token_iv,bot_token_auth_tag,chat_id,bot_username,updated_at)
+          VALUES(1,$1,$2,$3,$4,$5,NOW())
+          ON CONFLICT(id) DO UPDATE SET bot_token_ciphertext=EXCLUDED.bot_token_ciphertext,
+          bot_token_iv=EXCLUDED.bot_token_iv,bot_token_auth_tag=EXCLUDED.bot_token_auth_tag,
+          chat_id=EXCLUDED.chat_id,bot_username=EXCLUDED.bot_username,updated_at=NOW()`,
+          [encrypted.ciphertext,encrypted.iv,encrypted.authTag,chatId,bot.username || null]);
+        const status=await telegramStatusPayload();
+        res.writeHead(200);return res.end(JSON.stringify({status,verifiedBot:bot.username || null}));
+      } catch(e) {
+        const message=String(e.message || "");
+        const safeError=message.startsWith("telegram_api_error:") ? message : "telegram_configuration_failed";
+        res.writeHead(400);return res.end(JSON.stringify({error:safeError}));
+      }
+    }
+    if(url.pathname==="/api/v1/telegram/test" && req.method==="POST"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      if(!validTelegramSettingsKey(req)){res.writeHead(401);return res.end(JSON.stringify({error:"unauthorized"}));}
+      try {
+        const config=await readTelegramConfig();
+        if(!config){res.writeHead(409);return res.end(JSON.stringify({error:"telegram_not_configured"}));}
+        const sent=await telegramApi(config.botToken,"sendMessage",{
+          chat_id:config.chat_id,
+          text:"✅ Bitrade V2 berhasil terhubung ke Telegram. Notifikasi berikutnya dapat dikirim langsung dari backend V2.",
+          disable_web_page_preview:true
+        });
+        res.writeHead(200);return res.end(JSON.stringify({status:"sent",messageId:sent.message_id}));
+      } catch(e) {
+        const message=String(e.message || "");
+        const safeError=message.startsWith("telegram_api_error:") ? message : "telegram_test_failed";
+        res.writeHead(400);return res.end(JSON.stringify({error:safeError}));
+      }
     }
     if(url.pathname==="/api/v1/bot/notifications" && req.method==="GET"){
       const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||100)));
@@ -384,9 +523,14 @@ const server=http.createServer(async(req,res)=>{
           symbol=EXCLUDED.symbol,price=EXCLUDED.price,rule_number=EXCLUDED.rule_number,
           market_regime=EXCLUDED.market_regime,signal_status=EXCLUDED.signal_status,
           message=EXCLUDED.message,payload=EXCLUDED.payload,occurred_at=EXCLUDED.occurred_at
-        RETURNING id,source_event_id,received_at`,
+        RETURNING id,source_event_id,received_at,(xmax = 0) AS inserted`,
         [item.sourceEventId,item.source,item.eventType,item.side,item.symbol,item.price,item.ruleNumber,item.marketRegime,item.signalStatus,item.message,JSON.stringify(item.payload),item.occurredAt]);
-      res.writeHead(201);return res.end(JSON.stringify({status:"stored",notification:saved.rows[0]}));
+      let telegram={configured:false,sent:false};
+      if(saved.rows[0]?.inserted) {
+        try { telegram=await forwardBotNotificationToTelegram(item); }
+        catch(e) { state.lastErrors.telegram=String(e.message || "telegram_delivery_failed"); telegram={configured:true,sent:false,error:"telegram_delivery_failed"}; }
+      }
+      res.writeHead(201);return res.end(JSON.stringify({status:"stored",notification:saved.rows[0],telegram}));
     }
     if(url.pathname==="/api/v1/regime"){
       const payload=await marketRegimePayload();res.writeHead(200);return res.end(JSON.stringify(payload));
