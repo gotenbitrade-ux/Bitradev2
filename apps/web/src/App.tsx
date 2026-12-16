@@ -37,7 +37,7 @@ function FeatureIcon({ name }: { name: FeatureIconName }) {
     case "shield": return <svg {...common}><path d="M16 3 27 7v8.2c0 6.2-4.5 10.8-11 13.8C9.5 26 5 21.4 5 15.2V7l11-4Z" /><path d="m11.5 15.8 3.1 3.1 6.2-6.4" /></svg>;
   }
 }
-type AppPage = "home" | "markets" | "bot";
+type AppPage = "home" | "markets" | "bot" | "portfolio";
 function SiteHeader({ page = "home" }: { page?: AppPage }) {
   const ctaHref = page === "home" ? "/markets" : page === "markets" ? "/" : "/markets";
   const ctaLabel = page === "home" ? "Mulai Sekarang" : page === "markets" ? "Kembali ke Home" : "Buka Markets";
@@ -48,6 +48,7 @@ function SiteHeader({ page = "home" }: { page?: AppPage }) {
         <a className={"nav-link " + (page === "home" ? "active" : "")} href="/">Home</a>
         <a className={"nav-link " + (page === "markets" ? "active" : "")} href="/markets">Markets</a>
         <a className={"nav-link " + (page === "bot" ? "active" : "")} href="/bot">Bot</a>
+        <a className={"nav-link " + (page === "portfolio" ? "active" : "")} href="/portfolio">Portfolio</a>
         <a className="nav-link" href="/#features">Fitur</a>
         <a className="nav-link" href="/#about">Tentang</a>
       </nav>
@@ -511,8 +512,341 @@ function BotNotificationsPage() {
   );
 }
 
+
+type PaperTrade = {
+  id: number;
+  tradeId: string;
+  engineId: string;
+  marketKey: string;
+  symbol: string;
+  side: "LONG" | "SHORT";
+  status: "OPEN" | "PARTIALLY_CLOSED" | "CLOSED" | "CANCELLED";
+  entryPrice: string | number;
+  exitPrice: string | number | null;
+  quantity: string | number | null;
+  leverage: string | number | null;
+  marginUsdt: string | number | null;
+  notionalUsdt: string | number | null;
+  takeProfitPrice: string | number | null;
+  stopLossPrice: string | number | null;
+  lastMarkPrice: string | number | null;
+  realizedPnlUsdt: string | number | null;
+  realizedPnlPercent: string | number | null;
+  unrealizedPnlUsdt: string | number | null;
+  feesUsdt: string | number | null;
+  strategy: string | null;
+  ruleNumber: number | null;
+  entryReason: string | null;
+  exitReason: string | null;
+  openedAt: string;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+type PaperEngine = {
+  engineId: string;
+  marketKey: string;
+  symbol: string;
+  status: "ACTIVE" | "INACTIVE" | "ERROR";
+  lastHeartbeatAt: string | null;
+  lastScanAt: string | null;
+  message: string | null;
+  updatedAt: string;
+};
+type PaperPortfolioResponse = {
+  source: string;
+  market: string;
+  trades: PaperTrade[];
+  engines: PaperEngine[];
+  stats: {
+    totalTrades: number;
+    openTrades: number;
+    closedTrades: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+    realizedPnlUsdt: string;
+    unrealizedPnlUsdt: string;
+    lastTradeAt: string | null;
+  };
+  updatedAt: string;
+};
+const PORTFOLIO_MARKETS = [
+  { key: "ETH", name: "Ethereum", symbol: "ETHUSDT", pair: "ETH/USDT" },
+  { key: "SOL", name: "Solana", symbol: "SOLUSDT", pair: "SOL/USDT" },
+  { key: "HYPE", name: "Hyperliquid", symbol: "HYPEUSDT", pair: "HYPE/USDT" },
+  { key: "BNB", name: "BNB", symbol: "BNBUSDT", pair: "BNB/USDT" },
+  { key: "XAU", name: "Gold", symbol: "PAXGUSDT", pair: "PAXG/USDT" },
+] as const;
+type PortfolioMarketKey = (typeof PORTFOLIO_MARKETS)[number]["key"];
+
+function formatUsdt(value: unknown) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(number);
+}
+function formatTradeQty(value: unknown) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 }).format(number);
+}
+function formatTradeDate(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit"
+  });
+}
+function pnlClass(value: unknown) {
+  const number = Number(value);
+  return number > 0 ? "portfolio-positive" : number < 0 ? "portfolio-negative" : "portfolio-neutral";
+}
+function engineState(engine: PaperEngine | undefined) {
+  if (!engine) return { label: "Belum terhubung", status: "waiting" };
+  if (engine.status === "ERROR") return { label: "Engine error", status: "error" };
+  if (engine.status === "INACTIVE") return { label: "Inactive", status: "inactive" };
+  const heartbeat = engine.lastHeartbeatAt ? new Date(engine.lastHeartbeatAt).getTime() : 0;
+  if (heartbeat && Date.now() - heartbeat < 90000) return { label: "Active", status: "active" };
+  return { label: "Heartbeat terlewat", status: "stale" };
+}
+
+function PortfolioPage() {
+  const [selected, setSelected] = useState<PortfolioMarketKey>("ETH");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "CLOSED" | "CANCELLED">("ALL");
+  const [data, setData] = useState<PaperPortfolioResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [lastUpdated, setLastUpdated] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+    const load = async (initial = false) => {
+      if (inFlight) return;
+      inFlight = true;
+      if (active && !initial) setRefreshing(true);
+      try {
+        const response = await fetch(
+          MARKET_DATA_URL + "/api/v1/paper-trades?market=" + selected + "&status=ALL&limit=500",
+          { headers: { accept: "application/json" }, cache: "no-store" }
+        );
+        if (!response.ok) throw new Error("Portfolio API returned HTTP " + response.status);
+        const result = await response.json() as PaperPortfolioResponse;
+        if (!Array.isArray(result.trades) || !result.stats) throw new Error("Format data portfolio tidak dikenali.");
+        if (active) {
+          setData(result);
+          setError("");
+          setLastUpdated(new Date().toISOString());
+          setLoading(false);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Tidak dapat membaca history paper trade.");
+          setLoading(false);
+        }
+      } finally {
+        inFlight = false;
+        if (active) setRefreshing(false);
+      }
+    };
+    setLoading(true);
+    load(true);
+    const timer = window.setInterval(() => load(false), 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [selected]);
+
+  const market = PORTFOLIO_MARKETS.find(item => item.key === selected)!;
+  const stats = data?.stats || {
+    totalTrades: 0, openTrades: 0, closedTrades: 0, wins: 0, losses: 0,
+    winRate: 0, realizedPnlUsdt: "0", unrealizedPnlUsdt: "0", lastTradeAt: null
+  };
+  const engine = data?.engines?.find(item => item.marketKey === selected);
+  const engineStatus = engineState(engine);
+  const openTrades = (data?.trades || []).filter(item => item.status === "OPEN" || item.status === "PARTIALLY_CLOSED");
+  const historyTrades = (data?.trades || []).filter(item => {
+    if (item.status === "OPEN" || item.status === "PARTIALLY_CLOSED") return false;
+    return statusFilter === "ALL" || item.status === statusFilter;
+  });
+
+  return (
+    <div className="portfolio-page">
+      <SiteHeader page="portfolio" />
+      <main className="portfolio-main">
+        <section className="portfolio-heading">
+          <div>
+            <p className="eyebrow">AUTOMATED PAPER TRADING RECORDS</p>
+            <h1>Portfolio</h1>
+            <p>Catatan posisi dan hasil paper trade. Setiap market memiliki mesin serta riwayat transaksi yang terpisah.</p>
+          </div>
+          <div className={"portfolio-engine-state " + engineStatus.status}>
+            <span className="portfolio-state-dot" />
+            <span>{selected} engine · {engineStatus.label}</span>
+          </div>
+        </section>
+
+        <section className="portfolio-market-tabs" role="tablist" aria-label="Pilih portfolio market">
+          {PORTFOLIO_MARKETS.map(item => {
+            const selectedEngine = data?.engines?.find(value => value.marketKey === item.key);
+            const selectedState = engineState(selectedEngine);
+            return (
+              <button
+                type="button"
+                key={item.key}
+                role="tab"
+                aria-selected={selected === item.key}
+                className={"portfolio-market-tab " + (selected === item.key ? "selected" : "")}
+                onClick={() => setSelected(item.key)}
+              >
+                <strong>{item.key}</strong>
+                <span>{item.pair}</span>
+                <i className={"portfolio-tab-dot " + selectedState.status} />
+              </button>
+            );
+          })}
+        </section>
+
+        <section className="portfolio-market-summary">
+          <div className="portfolio-market-name">
+            <span className="portfolio-market-mark">{selected}</span>
+            <div><h2>{market.name}</h2><p>{market.symbol} · {market.pair}</p></div>
+          </div>
+          <div className="portfolio-engine-detail">
+            <span>TRADING ENGINE</span>
+            <strong>{engine?.engineId || ("bitrade-auto-paper-" + selected.toLowerCase())}</strong>
+            <small>{engine?.lastHeartbeatAt ? "Heartbeat " + formatTradeDate(engine.lastHeartbeatAt) : "Menunggu mesin auto paper trade terhubung"}</small>
+          </div>
+          <div className="portfolio-refresh-detail">
+            <span>DATABASE</span>
+            <strong>Railway PostgreSQL</strong>
+            <small>{refreshing ? "Memperbarui data…" : "Updated " + (lastUpdated ? new Date(lastUpdated).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta" }) + " WIB" : "—")}</small>
+          </div>
+        </section>
+
+        <section className="portfolio-metrics">
+          <article className="portfolio-metric-card">
+            <span>Total Trades</span><strong>{stats.totalTrades.toLocaleString("id-ID")}</strong><small>Seluruh transaksi {selected}</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>Open Positions</span><strong>{stats.openTrades.toLocaleString("id-ID")}</strong><small>Posisi yang masih berjalan</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>Win Rate</span><strong>{stats.winRate.toFixed(1)}%</strong><small>{stats.wins} menang · {stats.losses} kalah</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>Realized PnL</span><strong className={pnlClass(stats.realizedPnlUsdt)}>{formatUsdt(stats.realizedPnlUsdt)} <small>USDT</small></strong><small>Hasil yang sudah direalisasikan</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>Unrealized PnL</span><strong className={pnlClass(stats.unrealizedPnlUsdt)}>{formatUsdt(stats.unrealizedPnlUsdt)} <small>USDT</small></strong><small>Posisi yang masih terbuka</small>
+          </article>
+        </section>
+
+        {error ? (
+          <section className="portfolio-state-panel portfolio-error">
+            <strong>Data portfolio belum dapat dimuat.</strong>
+            <span>{error}</span>
+          </section>
+        ) : (
+          <>
+            <section className="portfolio-panel">
+              <div className="portfolio-panel-heading">
+                <div><h2>Open Positions</h2><p>Posisi aktif untuk mesin {selected}.</p></div>
+                <span className="portfolio-panel-count">{openTrades.length} open</span>
+              </div>
+              {loading && !data ? <div className="portfolio-state-panel">Mengambil posisi terbuka…</div> : openTrades.length === 0 ? (
+                <div className="portfolio-empty">
+                  <span className="portfolio-empty-mark">↗</span>
+                  <strong>Belum ada posisi terbuka</strong>
+                  <span>Posisi dari mesin auto paper trade {selected} akan muncul di sini setelah engine mengirim entry.</span>
+                </div>
+              ) : (
+                <div className="portfolio-table-wrap">
+                  <table className="portfolio-table">
+                    <thead><tr><th>Opened · WIB</th><th>Side</th><th>Entry Price</th><th>Mark Price</th><th>TP / SL</th><th>Margin</th><th>Unrealized PnL</th></tr></thead>
+                    <tbody>
+                      {openTrades.map(trade => (
+                        <tr key={trade.tradeId}>
+                          <td>{formatTradeDate(trade.openedAt)}</td>
+                          <td><span className={"portfolio-side " + trade.side.toLowerCase()}>{trade.side}</span></td>
+                          <td>{formatUsdt(trade.entryPrice)}</td>
+                          <td>{formatUsdt(trade.lastMarkPrice)}</td>
+                          <td><span className="portfolio-tp">{formatUsdt(trade.takeProfitPrice)}</span><span className="portfolio-sl">{formatUsdt(trade.stopLossPrice)}</span></td>
+                          <td>{formatUsdt(trade.marginUsdt)} USDT</td>
+                          <td className={pnlClass(trade.unrealizedPnlUsdt)}>{formatUsdt(trade.unrealizedPnlUsdt)} USDT</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="portfolio-panel portfolio-history-panel">
+              <div className="portfolio-panel-heading">
+                <div><h2>Trade History</h2><p>Riwayat entry dan exit tersimpan untuk {market.name}.</p></div>
+                <div className="portfolio-history-filters">
+                  {(["ALL","CLOSED","CANCELLED"] as const).map(value => (
+                    <button type="button" key={value} className={statusFilter === value ? "selected" : ""} onClick={() => setStatusFilter(value)}>
+                      {value === "ALL" ? "All history" : value === "CLOSED" ? "Closed" : "Cancelled"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {historyTrades.length === 0 ? (
+                <div className="portfolio-empty portfolio-history-empty">
+                  <span className="portfolio-empty-mark">⌁</span>
+                  <strong>Belum ada history transaksi</strong>
+                  <span>Setiap trade yang ditutup oleh mesin {selected} akan tercatat otomatis dan tetap tersimpan di database.</span>
+                </div>
+              ) : (
+                <div className="portfolio-table-wrap">
+                  <table className="portfolio-table">
+                    <thead><tr><th>Opened · WIB</th><th>Side</th><th>Entry</th><th>Exit</th><th>Size / Margin</th><th>Result</th><th>Strategy</th></tr></thead>
+                    <tbody>
+                      {historyTrades.map(trade => (
+                        <tr key={trade.tradeId}>
+                          <td><strong>{formatTradeDate(trade.openedAt)}</strong><small>{trade.closedAt ? "Closed " + formatTradeDate(trade.closedAt) : trade.status}</small></td>
+                          <td><span className={"portfolio-side " + trade.side.toLowerCase()}>{trade.side}</span></td>
+                          <td>{formatUsdt(trade.entryPrice)}</td>
+                          <td>{formatUsdt(trade.exitPrice)}</td>
+                          <td><strong>{formatUsdt(trade.notionalUsdt)}</strong><small>Margin {formatUsdt(trade.marginUsdt)} USDT</small></td>
+                          <td><strong className={pnlClass(trade.realizedPnlUsdt)}>{formatUsdt(trade.realizedPnlUsdt)} USDT</strong><small>{trade.realizedPnlPercent === null ? "—" : Number(trade.realizedPnlPercent).toFixed(2) + "%"}</small></td>
+                          <td><strong>{trade.strategy || "—"}</strong><small>{trade.ruleNumber ? "Rule #" + trade.ruleNumber : trade.status}</small></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {historyTrades.some(item => item.entryReason || item.exitReason) && (
+                    <div className="portfolio-reasons">
+                      {historyTrades.filter(item => item.entryReason || item.exitReason).slice(0, 15).map(item => (
+                        <details key={item.tradeId}>
+                          <summary>{item.tradeId} · Detail eksekusi</summary>
+                          {item.entryReason && <p><b>Entry:</b> {item.entryReason}</p>}
+                          {item.exitReason && <p><b>Exit:</b> {item.exitReason}</p>}
+                        </details>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+        <p className="portfolio-footnote">Masing-masing pair memiliki engine_id dan history tersendiri. Data hanya bertambah saat auto paper engine mengirim perubahan posisi; halaman ini tidak membuat transaksi contoh dan tidak mengeksekusi order.</p>
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/portfolio") return <PortfolioPage />;
   if (path === "/bot") return <BotNotificationsPage />;
   if (path === "/markets") return <MarketsPage />;
   return <HomePage />;
