@@ -64,7 +64,7 @@ function Metric({ label, value, detail, status, tone = "neutral" }: { label: str
   return <article className="market-metric"><div className="market-metric-head"><span>{label}</span><i className={status==="ok"?"metric-ok":"metric-error"}>{status==="ok"?"BINANCE":"UNAVAILABLE"}</i></div><strong className={tone}>{value}</strong><small>{detail}</small></article>;
 }
 
-export default function LiveMarket({ onBack }: { onBack: () => void }) {
+export default function LiveMarket({ onBack, onNavigate }: { onBack: () => void; onNavigate: (page: "market" | "rules") => void }) {
   const [interval, setIntervalValue] = useState("15m");
   const [data, setData] = useState<MarketPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,9 +120,13 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
   const candleStatus = data?.dataStatus.spotKlines || "error";
 
   return <main className="site live-market-page">
-    <header className="header live-market-header">
+    <header className="header live-market-header workspace-header">
       <a href="#home" className="brand" aria-label="Bitrade home" onClick={e=>{e.preventDefault();onBack();}}><span className="live-brand-wordmark">Bitrade</span></a>
-      <button className="live-market-back" onClick={onBack}>← Kembali ke Home</button>
+      <nav className="workspace-nav" aria-label="Navigasi trading">
+        <button className="workspace-nav-link active" onClick={() => onNavigate("market")}>Live Market</button>
+        <button className="workspace-nav-link" onClick={() => onNavigate("rules")}>8 Rule Strategy</button>
+      </nav>
+      <button className="live-market-back workspace-home" onClick={onBack}>← Home</button>
     </header>
     <section className="live-market-content live-market-dashboard">
       {error && <div className="market-alert">{error}</div>}
