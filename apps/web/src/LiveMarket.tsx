@@ -95,7 +95,8 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
   const latestCandle = candles[candles.length-1];
   const price = data?.price?.lastPrice || latestCandle?.[4] || null;
   const change = data?.price?.priceChangePercent;
-  const oiHistory = data?.futures.openInterestHistory || [];
+  // Binance history responses may arrive newest-first; sort by timestamp before comparison.
+  const oiHistory = [...(data?.futures.openInterestHistory || [])].sort((a,b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
   const oi = oiHistory.at(-1);
   const oiPrevious = oiHistory.at(-2);
   const oiValue = oi?.sumOpenInterestValue;
