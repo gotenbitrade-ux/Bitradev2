@@ -169,6 +169,15 @@ const NEWS: NewsItem[] = [
   }
 ];
 
+// Latest manually curated news item available to the market detector.
+// This is a static News-page snapshot, not a live RSS feed.
+export const MARKET_NEWS_SENTIMENT = NEWS[0] ? {
+  sentiment: NEWS[0].sentiment,
+  source: NEWS[0].source,
+  time: NEWS[0].time,
+  title: NEWS[0].title
+} : null;
+
 const SENTIMENT_LABEL: Record<Sentiment, string> = {
   positive: "POSITIF",
   negative: "NEGATIF",
