@@ -63,3 +63,165 @@
 .live-brand-wordmark{font-size:33px;font-weight:850;letter-spacing:-.06em;color:#fff}
 @media(max-width:1000px){.market-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.live-market-dashboard{padding-top:45px}.live-market-dashboard .market-title-row{align-items:flex-start;flex-direction:column}.market-price-row{padding:17px;align-items:flex-start}.market-price-row strong{font-size:31px}.market-update{font-size:10px}.market-metrics-grid{gap:9px}.market-metric{padding:13px}.market-metric-head{font-size:9px}.market-metric-head i{font-size:7px}.market-metric>strong{font-size:19px;margin:13px 0 7px}.market-metric>small{font-size:9px}.market-chart-panel{padding:14px}.market-chart-heading{align-items:flex-start;flex-direction:column}.market-chart-heading h2{font-size:16px}.market-intervals{width:100%;justify-content:space-between}.market-intervals button{padding:7px 9px}.market-chart-foot{font-size:9px}.market-update button{display:none}}
+
+
+/* iPhone-first refinements for Live Market */
+@media (max-width: 650px) {
+  .live-market-header {
+    min-height: 68px;
+    height: auto;
+    padding: 10px 16px;
+    gap: 12px;
+  }
+  .live-market-header .brand {
+    width: auto;
+    min-width: 0;
+    height: 40px;
+  }
+  .live-brand-wordmark { font-size: 29px; }
+  .live-market-back {
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: 11px;
+  }
+  .live-market-dashboard {
+    padding: 34px 16px calc(56px + env(safe-area-inset-bottom));
+  }
+  .live-market-dashboard .market-title-row {
+    gap: 13px;
+  }
+  .live-market-dashboard .market-title-row h1 {
+    font-size: 40px;
+    line-height: 1.05;
+    margin: 10px 0 7px;
+  }
+  .live-market-dashboard .market-title-row p {
+    max-width: 34ch;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .market-connection {
+    padding: 8px 11px;
+    font-size: 9px;
+  }
+  .market-alert {
+    margin-top: 16px;
+    overflow-wrap: anywhere;
+  }
+  .market-price-row {
+    margin: 20px 0 14px;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .market-price-row > div:first-child {
+    min-width: 0;
+  }
+  .market-price-row small {
+    font-size: 9px;
+    line-height: 1.5;
+    letter-spacing: .08em;
+  }
+  .market-price-row strong {
+    font-size: clamp(25px, 7.2vw, 31px);
+    margin: 7px 8px 0 0;
+    white-space: nowrap;
+  }
+  .market-price-row > div:first-child > span {
+    display: inline-block;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .market-update {
+    min-width: 76px;
+    font-size: 9px;
+    line-height: 1.55;
+  }
+  .market-update b { font-size: 12px; }
+  .market-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .market-metric {
+    min-height: 132px;
+    padding: 12px;
+    border-radius: 11px;
+  }
+  .market-metric-head {
+    align-items: flex-start;
+    font-size: 9px;
+    line-height: 1.4;
+  }
+  .market-metric-head i {
+    flex: 0 0 auto;
+    font-size: 7px;
+  }
+  .market-metric > strong {
+    margin: 14px 0 7px;
+    font-size: clamp(18px, 5vw, 21px);
+    line-height: 1.15;
+  }
+  .market-metric > small {
+    font-size: 9px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .market-chart-panel {
+    margin-top: 16px;
+    padding: 14px 12px 12px;
+    border-radius: 12px;
+  }
+  .market-chart-heading {
+    gap: 13px;
+  }
+  .market-chart-heading h2 { font-size: 16px; }
+  .market-chart-heading span { font-size: 10px; }
+  .market-intervals { gap: 5px; }
+  .market-intervals button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 9px 3px;
+    font-size: 10px;
+  }
+  .market-chart-scroll {
+    margin: 14px -2px 0;
+    width: calc(100% + 4px);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .market-candles {
+    min-width: 620px;
+  }
+  .market-chart-foot {
+    flex-wrap: wrap;
+    font-size: 8px;
+  }
+  .market-source-note {
+    margin-top: 14px;
+    padding: 12px 13px;
+    font-size: 10px;
+  }
+  .market-footer-status {
+    font-size: 9px;
+    line-height: 1.5;
+    text-align: left;
+  }
+}
+@media (max-width: 380px) {
+  .live-market-dashboard { padding-left: 12px; padding-right: 12px; }
+  .market-price-row { grid-template-columns: minmax(0, 1fr); }
+  .market-update {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    min-width: 0;
+  }
+  .market-update br { display: none; }
+  .market-metric { padding: 10px; }
+  .market-metric-head { font-size: 8px; }
+}
