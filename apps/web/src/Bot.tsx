@@ -29,14 +29,6 @@ type BotPayload = {
 };
 type Filter = "ALL" | "LONG" | "SHORT" | "REJECTED" | "INFO";
 
-type TelegramStatus = {
-  configured: boolean;
-  settingsReady: boolean;
-  botUsername: string | null;
-  maskedChatId: string | null;
-  updatedAt: string | null;
-};
-
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "https://bitrade-v2-market-data-production.up.railway.app").replace(/\/$/, "");
 const ENDPOINT = API_BASE + "/api/v1/bot/notifications";
 const initialStats = { total: 0, today: 0, long: 0, short: 0, rejected: 0, lastReceivedAt: null as string | null };
@@ -72,66 +64,6 @@ export default function Bot({ onBack, onNavigate }: {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
   const [lastChecked, setLastChecked] = useState<string | null>(null);
-  const [telegramStatus, setTelegramStatus] = useState<TelegramStatus | null>(null);
-  const [telegramBotToken, setTelegramBotToken] = useState("");
-  const [telegramChatId, setTelegramChatId] = useState("");
-  const [telegramSettingsKey, setTelegramSettingsKey] = useState("");
-  const [telegramBusy, setTelegramBusy] = useState(false);
-  const [telegramFeedback, setTelegramFeedback] = useState("");
-  const [telegramError, setTelegramError] = useState("");
-
-  const loadTelegramStatus = useCallback(async () => {
-    try {
-      const response = await fetch(API_BASE + "/api/v1/telegram/status", { cache: "no-store" });
-      if (!response.ok) throw new Error("Telegram status HTTP " + response.status);
-      setTelegramStatus(await response.json() as TelegramStatus);
-    } catch (e) {
-      setTelegramError(e instanceof Error ? e.message : "Gagal memeriksa status Telegram.");
-    }
-  }, []);
-
-  const saveTelegram = useCallback(async () => {
-    setTelegramBusy(true);
-    setTelegramFeedback("");
-    setTelegramError("");
-    try {
-      const response = await fetch(API_BASE + "/api/v1/telegram/config", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-telegram-settings-key": telegramSettingsKey },
-        body: JSON.stringify({ botToken: telegramBotToken.trim(), chatId: telegramChatId.trim() })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Gagal menyimpan koneksi Telegram.");
-      setTelegramStatus(result.status as TelegramStatus);
-      setTelegramBotToken("");
-      setTelegramFeedback("Token bot tersimpan dengan enkripsi. Klik “Kirim Test Message” untuk menguji chat.");
-    } catch (e) {
-      setTelegramError(e instanceof Error ? e.message : "Gagal menyimpan koneksi Telegram.");
-    } finally {
-      setTelegramBusy(false);
-    }
-  }, [telegramBotToken, telegramChatId, telegramSettingsKey]);
-
-  const testTelegram = useCallback(async () => {
-    setTelegramBusy(true);
-    setTelegramFeedback("");
-    setTelegramError("");
-    try {
-      const response = await fetch(API_BASE + "/api/v1/telegram/test", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-telegram-settings-key": telegramSettingsKey },
-        body: "{}"
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Pesan pengujian gagal dikirim.");
-      setTelegramFeedback("Pesan percobaan berhasil dikirim ke Telegram.");
-    } catch (e) {
-      setTelegramError(e instanceof Error ? e.message : "Pesan pengujian gagal dikirim.");
-    } finally {
-      setTelegramBusy(false);
-    }
-  }, [telegramSettingsKey]);
-
   const load = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
     try {
@@ -151,10 +83,9 @@ export default function Bot({ onBack, onNavigate }: {
 
   useEffect(() => {
     void load();
-    void loadTelegramStatus();
     const timer = window.setInterval(() => void load(), 15000);
     return () => window.clearInterval(timer);
-  }, [load, loadTelegramStatus]);
+  }, [load]);
 
   const notifications = payload?.notifications || [];
   const visibleNotifications = useMemo(
@@ -197,50 +128,6 @@ export default function Bot({ onBack, onNavigate }: {
           <div><strong>{payload?.ingestEnabled ? "API penerimaan aktif" : "Menunggu konfigurasi API"}</strong><small>{payload?.ingestEnabled ? "Endpoint siap menerima event dari mesin Bitrade V2 dan meneruskannya ke Telegram jika sudah terhubung." : "Halaman dan arsip sudah dibuat. Token API internal perlu diaktifkan sebelum mesin Bitrade V2 mengirim event."}</small></div>
         </div>
         <div className="bot-endpoint"><small>ENDPOINT PENERIMAAN</small><code>{ENDPOINT}</code></div>
-      </section>
-
-      <section className="bot-telegram-panel">
-        <div className="bot-telegram-heading">
-          <div>
-            <div className="section-kicker">TELEGRAM DIRECT CONNECTION</div>
-            <h2>Pengaturan Telegram</h2>
-            <p>Hubungkan Telegram langsung ke Bitrade V2. Token dienkripsi di backend dan tidak ditampilkan kembali.</p>
-          </div>
-          <span className={telegramStatus?.configured ? "bot-telegram-status connected" : "bot-telegram-status"}>
-            <i />{telegramStatus?.configured ? "TERHUBUNG" : "BELUM TERHUBUNG"}
-          </span>
-        </div>
-        {telegramStatus?.configured ? <div className="bot-telegram-connected">
-          <span>Bot <b>{telegramStatus.botUsername ? "@" + telegramStatus.botUsername : "sudah diverifikasi"}</b></span>
-          <span>Chat ID <b>{telegramStatus.maskedChatId || "tersimpan"}</b></span>
-          <span>Diperbarui <b>{formatTime(telegramStatus.updatedAt)}</b></span>
-        </div> : null}
-        {!telegramStatus?.settingsReady ? <div className="bot-telegram-notice">Backend belum siap menyimpan kredensial. Secret enkripsi dan kunci pengaturan perlu diaktifkan di Railway terlebih dahulu.</div> : null}
-        <div className="bot-telegram-fields">
-          <label>
-            <span>TELEGRAM BOT TOKEN</span>
-            <input type="password" autoComplete="off" value={telegramBotToken} onChange={event => setTelegramBotToken(event.target.value)} placeholder="Masukkan token dari BotFather" />
-          </label>
-          <label>
-            <span>TELEGRAM CHAT ID</span>
-            <input type="text" autoComplete="off" value={telegramChatId} onChange={event => setTelegramChatId(event.target.value)} placeholder="Contoh: 123456789 atau -100..." />
-          </label>
-          <label className="bot-telegram-admin-key">
-            <span>KUNCI ADMIN PENGATURAN</span>
-            <input type="password" autoComplete="off" value={telegramSettingsKey} onChange={event => setTelegramSettingsKey(event.target.value)} placeholder="Masukkan kunci pengaturan Bitrade V2" />
-          </label>
-        </div>
-        <div className="bot-telegram-actions">
-          <button onClick={() => void saveTelegram()} disabled={!telegramStatus?.settingsReady || telegramBusy || !telegramBotToken.trim() || !telegramChatId.trim() || !telegramSettingsKey.trim()}>
-            {telegramBusy ? "Memproses…" : "Simpan Koneksi"}
-          </button>
-          <button className="secondary" onClick={() => void testTelegram()} disabled={!telegramStatus?.configured || telegramBusy || !telegramSettingsKey.trim()}>
-            Kirim Test Message
-          </button>
-        </div>
-        {telegramFeedback ? <div className="bot-telegram-feedback">{telegramFeedback}</div> : null}
-        {telegramError ? <div className="bot-telegram-error">{telegramError}</div> : null}
-        <small className="bot-telegram-footnote">Setelah terhubung, notifikasi yang dikirim ke API Bitrade V2 akan disimpan di arsip dan diteruskan ke chat Telegram ini. Kunci admin hanya digunakan selama sesi halaman ini.</small>
       </section>
 
       {error ? <div className="bot-error"><b>Arsip notifikasi belum dapat dimuat.</b><span>{error}</span><button onClick={() => void load(true)}>Coba lagi</button></div> : null}
