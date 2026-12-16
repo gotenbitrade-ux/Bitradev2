@@ -611,3 +611,13 @@
  .bot-filter-group{gap:3px}
  .bot-filter-group button{padding:8px 4px;font-size:7px}
 }
+
+/* Keep all workspace tabs reachable on compact screens */
+.workspace-nav{min-width:0}
+.workspace-nav-link{flex-shrink:0}
+@media(max-width:650px){
+ .workspace-nav{overflow-x:auto;justify-content:flex-start;scrollbar-width:none}
+ .workspace-nav::-webkit-scrollbar{display:none}
+}
+.bot-stats-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:700px){.bot-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
