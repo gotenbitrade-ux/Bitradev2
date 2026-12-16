@@ -6,10 +6,22 @@ import WebSocket from "ws";
 const { Pool } = pg;
 const PORT = Number(process.env.PORT || 8080);
 const DATABASE_URL = process.env.DATABASE_URL;
-const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false }, max: 5 }) : null;
-const state = { startedAt: new Date().toISOString(), lastSpotMessageAt: null, lastSnapshotAt: null, lastErrors: {}, spotPrice: null, candles: new Map(), futures: {} };
+const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false }, max: 8 }) : null;
+const state = { startedAt: new Date().toISOString(), lastSpotMessageAt: null, lastSnapshotAt: null, lastErrors: {}, spotPrice: null, candles: new Map(), futures: {}, marketStreamStatus: "connecting" };
 const allowedIntervals = new Set(["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d"]);
-const binance = async (url) => { const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error(`Binance HTTP ${r.status}`); return r.json(); };
+const marketIntervals = ["1m", "5m", "15m", "1h", "4h", "1d"];
+const marketAssets = [
+  { key: "ETH", symbol: "ETHUSDT", name: "Ethereum", displayPair: "ETH/USDT" },
+  { key: "SOL", symbol: "SOLUSDT", name: "Solana", displayPair: "SOL/USDT" },
+  { key: "HYPE", symbol: "HYPEUSDT", name: "Hyperliquid", displayPair: "HYPE/USDT" },
+  { key: "BNB", symbol: "BNBUSDT", name: "BNB", displayPair: "BNB/USDT" },
+  { key: "XAU", symbol: "PAXGUSDT", name: "Gold (PAX Gold)", displayPair: "XAU · PAXG/USDT" }
+];
+const marketBySymbol = new Map(marketAssets.flatMap(asset => [[asset.symbol, asset], [asset.key, asset]]));
+const marketLive = new Map(marketAssets.map(asset => [asset.symbol, {
+  quote: null, lastMessageAt: null, lastSavedAt: 0, candles: new Map()
+}]));
+const binance = async (url) => { const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(\`Binance HTTP \${r.status}\`); return r.json(); };
 
 async function initDb() {
   if (!pool) throw new Error("DATABASE_URL is not configured");
@@ -21,6 +33,32 @@ async function initDb() {
       trades BIGINT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY(symbol, interval, open_time)
     );
+    CREATE TABLE IF NOT EXISTS market_quotes (
+      symbol TEXT PRIMARY KEY,
+      last_price NUMERIC NOT NULL,
+      price_change_percent NUMERIC,
+      high_price NUMERIC,
+      low_price NUMERIC,
+      volume NUMERIC,
+      quote_volume NUMERIC,
+      trade_count BIGINT,
+      observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      source TEXT NOT NULL DEFAULT 'Binance'
+    );
+    CREATE INDEX IF NOT EXISTS market_quotes_observed_at_idx ON market_quotes(observed_at DESC);
+    CREATE TABLE IF NOT EXISTS market_quotes (
+      symbol TEXT PRIMARY KEY,
+      last_price NUMERIC NOT NULL,
+      price_change_percent NUMERIC,
+      high_price NUMERIC,
+      low_price NUMERIC,
+      volume NUMERIC,
+      quote_volume NUMERIC,
+      trade_count BIGINT,
+      observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      source TEXT NOT NULL DEFAULT 'Binance'
+    );
+    CREATE INDEX IF NOT EXISTS market_quotes_observed_at_idx ON market_quotes(observed_at DESC);
     CREATE TABLE IF NOT EXISTS market_snapshots (
       id BIGSERIAL PRIMARY KEY, symbol TEXT NOT NULL DEFAULT 'BTCUSDT',
       captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), spot_price NUMERIC,
@@ -67,11 +105,29 @@ async function initDb() {
     );
   `);
 }
-async function saveCandle(k) {
-  const values=[ "BTCUSDT", k.i, String(k.t), k.o, k.h, k.l, k.c, k.v, String(k.T), k.q, k.n ];
-  await pool.query(`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
+async function saveCandle(symbol, interval, k) {
+  const values = [symbol, interval, String(k.t), k.o, k.h, k.l, k.c, k.v, String(k.T), k.q ?? null, k.n ?? null];
+  await pool.query(\`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-    ON CONFLICT(symbol,interval,open_time) DO UPDATE SET open=EXCLUDED.open,high=EXCLUDED.high,low=EXCLUDED.low,close=EXCLUDED.close,volume=EXCLUDED.volume,close_time=EXCLUDED.close_time,quote_volume=EXCLUDED.quote_volume,trades=EXCLUDED.trades,updated_at=NOW()`, values);
+    ON CONFLICT(symbol,interval,open_time) DO UPDATE SET
+      open=EXCLUDED.open,high=EXCLUDED.high,low=EXCLUDED.low,close=EXCLUDED.close,
+      volume=EXCLUDED.volume,close_time=EXCLUDED.close_time,quote_volume=EXCLUDED.quote_volume,
+      trades=EXCLUDED.trades,updated_at=NOW()\`, values);
+}
+async function saveKlineBatch(symbol, interval, rows) {
+  if (!pool || !rows.length) return;
+  const values = [];
+  const placeholders = rows.map((k, index) => {
+    const n = index * 11;
+    values.push(symbol, interval, String(k[0]), k[1], k[2], k[3], k[4], k[5], String(k[6]), k[7] ?? null, k[8] ?? null);
+    return \`($\${n+1},$\${n+2},$\${n+3},$\${n+4},$\${n+5},$\${n+6},$\${n+7},$\${n+8},$\${n+9},$\${n+10},$\${n+11})\`;
+  });
+  await pool.query(\`INSERT INTO market_candles(symbol,interval,open_time,open,high,low,close,volume,close_time,quote_volume,trades)
+    VALUES \${placeholders.join(",")}
+    ON CONFLICT(symbol,interval,open_time) DO UPDATE SET
+      open=EXCLUDED.open,high=EXCLUDED.high,low=EXCLUDED.low,close=EXCLUDED.close,
+      volume=EXCLUDED.volume,close_time=EXCLUDED.close_time,quote_volume=EXCLUDED.quote_volume,
+      trades=EXCLUDED.trades,updated_at=NOW()\`, values);
 }
 function connectSpotStream() {
   const ws = new WebSocket("wss://stream.binance.com:9443/ws/btcusdt@kline_1m/btcusdt@ticker");
@@ -80,12 +136,187 @@ function connectSpotStream() {
     try {
       const msg=JSON.parse(raw.toString());
       if (msg.e === "24hrTicker") state.spotPrice={lastPrice:msg.c,priceChangePercent:msg.P,volume:msg.v,quoteVolume:msg.q};
-      if (msg.e === "kline" && msg.k) { state.candles.set("1m",msg.k); if (msg.k.x && pool) await saveCandle(msg.k); }
+      if (msg.e === "kline" && msg.k) { state.candles.set("1m",msg.k); if (msg.k.x && pool) await saveCandle("BTCUSDT", "1m", msg.k); }
     } catch(e) { state.lastErrors.websocket=String(e); }
   });
   ws.on("error", e => { state.lastErrors.websocket=String(e); });
   ws.on("close", () => setTimeout(connectSpotStream, 3000));
 }
+
+async function seedMarketHistory() {
+  if (!pool) throw new Error("DATABASE_URL is not configured");
+  const jobs = marketAssets.flatMap(asset => marketIntervals.map(interval => ({ asset, interval })));
+  let cursor = 0;
+  const workers = Array.from({ length: 4 }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      try {
+        const rows = await binance(\`https://api.binance.com/api/v3/klines?symbol=\${job.asset.symbol}&interval=\${job.interval}&limit=500\`);
+        if (!Array.isArray(rows)) throw new Error("Unexpected Binance kline response");
+        await saveKlineBatch(job.asset.symbol, job.interval, rows);
+        delete state.lastErrors[\`seed_\${job.asset.symbol}_\${job.interval}\`];
+      } catch (error) {
+        state.lastErrors[\`seed_\${job.asset.symbol}_\${job.interval}\`] = String(error?.message || error);
+      }
+    }
+  });
+  await Promise.all(workers);
+  await pool.query(\`DELETE FROM market_candles WHERE
+    (interval='1m' AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '30 days') * 1000)::bigint) OR
+    (interval IN ('5m','15m') AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '180 days') * 1000)::bigint) OR
+    (interval IN ('1h','4h','1d') AND open_time < (EXTRACT(EPOCH FROM NOW() - INTERVAL '400 days') * 1000)::bigint)\`);
+  console.log("Market history seed completed for", marketAssets.length, "assets");
+}
+
+function connectMarketStreams() {
+  const streams = marketAssets.flatMap(asset => [
+    \`\${asset.symbol.toLowerCase()}@ticker\`,
+    ...marketIntervals.map(interval => \`\${asset.symbol.toLowerCase()}@kline_\${interval}\`)
+  ]);
+  const endpoint = "wss://stream.binance.com:9443/stream?streams=" + streams.join("/");
+  state.marketStreamStatus = "connecting";
+  const ws = new WebSocket(endpoint);
+  ws.on("open", () => {
+    state.marketStreamStatus = "connected";
+    console.log("Binance multi-market stream connected:", streams.length, "streams");
+  });
+  ws.on("message", raw => {
+    try {
+      const envelope = JSON.parse(raw.toString());
+      const msg = envelope.data || envelope;
+      const symbol = String(msg.s || msg.k?.s || "").toUpperCase();
+      const live = marketLive.get(symbol);
+      if (!live) return;
+      live.lastMessageAt = new Date().toISOString();
+      state.lastSpotMessageAt = live.lastMessageAt;
+      if (msg.e === "24hrTicker") {
+        live.quote = {
+          lastPrice: msg.c, priceChangePercent: msg.P, highPrice: msg.h,
+          lowPrice: msg.l, volume: msg.v, quoteVolume: msg.q,
+          tradeCount: msg.n, eventTime: msg.E
+        };
+      } else if (msg.e === "kline" && msg.k) {
+        live.candles.set(msg.k.i, msg.k);
+        if (msg.k.x && pool) {
+          saveCandle(symbol, msg.k.i, msg.k).catch(error => {
+            state.lastErrors[\`save_\${symbol}_\${msg.k.i}\`] = String(error?.message || error);
+          });
+        }
+      }
+      state.marketStreamStatus = "connected";
+    } catch (error) {
+      state.lastErrors.market_stream = String(error?.message || error);
+    }
+  });
+  ws.on("error", error => {
+    state.marketStreamStatus = "error";
+    state.lastErrors.market_stream = String(error?.message || error);
+  });
+  ws.on("close", () => {
+    state.marketStreamStatus = "reconnecting";
+    setTimeout(connectMarketStreams, 4000);
+  });
+}
+
+async function persistMarketQuotes() {
+  if (!pool) return;
+  const now = Date.now();
+  for (const asset of marketAssets) {
+    const live = marketLive.get(asset.symbol);
+    if (!live?.quote || now - live.lastSavedAt < 8000) continue;
+    const q = live.quote;
+    await pool.query(\`INSERT INTO market_quotes(symbol,last_price,price_change_percent,high_price,low_price,volume,quote_volume,trade_count,observed_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+      ON CONFLICT(symbol) DO UPDATE SET last_price=EXCLUDED.last_price,
+      price_change_percent=EXCLUDED.price_change_percent,high_price=EXCLUDED.high_price,
+      low_price=EXCLUDED.low_price,volume=EXCLUDED.volume,quote_volume=EXCLUDED.quote_volume,
+      trade_count=EXCLUDED.trade_count,observed_at=NOW()\`,
+      [asset.symbol,q.lastPrice,q.priceChangePercent,q.highPrice,q.lowPrice,q.volume,q.quoteVolume,q.tradeCount]);
+    live.lastSavedAt = now;
+  }
+}
+function normalizeMarketSymbol(raw) {
+  const key = String(raw || "").trim().toUpperCase().replace("/", "");
+  return marketBySymbol.get(key) || null;
+}
+function klineRecord(row) {
+  return {
+    time: Math.floor(Number(row.open_time) / 1000),
+    open: Number(row.open), high: Number(row.high), low: Number(row.low),
+    close: Number(row.close), volume: Number(row.volume),
+    closeTime: Number(row.close_time), isClosed: true
+  };
+}
+function liveKlineRecord(k) {
+  return {
+    time: Math.floor(Number(k.t) / 1000),
+    open: Number(k.o), high: Number(k.h), low: Number(k.l),
+    close: Number(k.c), volume: Number(k.v),
+    closeTime: Number(k.T), isClosed: Boolean(k.x)
+  };
+}
+async function marketsIndexPayload() {
+  const result = pool ? await pool.query("SELECT * FROM market_quotes") : { rows: [] };
+  const stored = new Map(result.rows.map(row => [row.symbol, row]));
+  const markets = marketAssets.map(asset => {
+    const live = marketLive.get(asset.symbol);
+    const row = stored.get(asset.symbol);
+    const quote = live?.quote || (row ? {
+      lastPrice: row.last_price, priceChangePercent: row.price_change_percent,
+      highPrice: row.high_price, lowPrice: row.low_price, volume: row.volume,
+      quoteVolume: row.quote_volume, tradeCount: row.trade_count
+    } : null);
+    const updatedAt = live?.lastMessageAt || (row?.observed_at ? new Date(row.observed_at).toISOString() : null);
+    return {
+      key: asset.key, name: asset.name, displayPair: asset.displayPair,
+      symbol: asset.symbol, price: quote?.lastPrice ?? null,
+      priceChangePercent: quote?.priceChangePercent ?? null,
+      highPrice: quote?.highPrice ?? null, lowPrice: quote?.lowPrice ?? null,
+      quoteVolume: quote?.quoteVolume ?? null, updatedAt,
+      status: updatedAt && Date.now() - new Date(updatedAt).getTime() < 30000 ? "live" : "stale"
+    };
+  });
+  return { source: "Binance Spot", streamStatus: state.marketStreamStatus, updatedAt: new Date().toISOString(), markets };
+}
+async function marketAssetPayload(asset, interval, limit) {
+  if (!pool) throw new Error("DATABASE_URL is not configured");
+  let result = await pool.query(\`SELECT symbol,interval,open_time,open,high,low,close,volume,close_time
+    FROM market_candles WHERE symbol=$1 AND interval=$2 ORDER BY open_time DESC LIMIT $3\`,
+    [asset.symbol, interval, limit]);
+  if (result.rows.length === 0) {
+    const seed = await binance(\`https://api.binance.com/api/v3/klines?symbol=\${asset.symbol}&interval=\${interval}&limit=\${limit}\`);
+    await saveKlineBatch(asset.symbol, interval, seed);
+    result = await pool.query(\`SELECT symbol,interval,open_time,open,high,low,close,volume,close_time
+      FROM market_candles WHERE symbol=$1 AND interval=$2 ORDER BY open_time DESC LIMIT $3\`,
+      [asset.symbol, interval, limit]);
+  }
+  const candles = result.rows.reverse().map(klineRecord);
+  const live = marketLive.get(asset.symbol);
+  const active = live?.candles.get(interval);
+  if (active) {
+    const current = liveKlineRecord(active);
+    const index = candles.findIndex(item => item.time === current.time);
+    if (index >= 0) candles[index] = current;
+    else candles.push(current);
+  }
+  const storedQuote = await pool.query("SELECT * FROM market_quotes WHERE symbol=$1", [asset.symbol]);
+  const row = storedQuote.rows[0];
+  const quote = live?.quote || (row ? {
+    lastPrice: row.last_price, priceChangePercent: row.price_change_percent,
+    highPrice: row.high_price, lowPrice: row.low_price, volume: row.volume,
+    quoteVolume: row.quote_volume, tradeCount: row.trade_count
+  } : null);
+  const updatedAt = live?.lastMessageAt || (row?.observed_at ? new Date(row.observed_at).toISOString() : null);
+  const status = updatedAt && Date.now() - new Date(updatedAt).getTime() < 30000 ? "live" : "stale";
+  return {
+    source: "Binance Spot", key: asset.key, name: asset.name,
+    displayPair: asset.displayPair, symbol: asset.symbol, interval,
+    updatedAt: updatedAt || new Date().toISOString(), status,
+    price: quote, candles, candleCount: candles.length,
+    currentCandleUpdatedAt: active ? new Date(Number(active.T) - 1).toISOString() : null
+  };
+}
+
 async function collectSnapshot() {
   const endpoints = [
     ["ticker", "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"],
@@ -442,7 +673,18 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}
   const url=new URL(req.url,"http://localhost");
   try {
-    if(url.pathname==="/health"){res.writeHead(pool?200:503);return res.end(JSON.stringify({service:"bitrade-v2-market-data",status:pool?"ok":"database_not_configured",source:"Binance",startedAt:state.startedAt,lastSpotMessageAt:state.lastSpotMessageAt,lastSnapshotAt:state.lastSnapshotAt,errors:state.lastErrors}));}
+    if(url.pathname==="/health"){const markets=[...marketLive.entries()].map(([symbol,live])=>({symbol,lastMessageAt:live.lastMessageAt,status:live.lastMessageAt&&Date.now()-new Date(live.lastMessageAt).getTime()<30000?"live":"stale"}));res.writeHead(pool?200:503);return res.end(JSON.stringify({service:"bitrade-v2-market-data",status:pool?"ok":"database_not_configured",source:"Binance Spot",startedAt:state.startedAt,lastSpotMessageAt:state.lastSpotMessageAt,lastSnapshotAt:state.lastSnapshotAt,marketStreamStatus:state.marketStreamStatus,markets,allMarketsLive:markets.every(item=>item.status==="live"),errors:state.lastErrors}));}
+    if(url.pathname==="/api/v1/markets" && req.method==="GET"){
+      const payload=await marketsIndexPayload();res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
+    const marketMatch=url.pathname.match(/^\/api\/v1\/markets\/([^/]+)$/);
+    if(marketMatch && req.method==="GET"){
+      const asset=normalizeMarketSymbol(decodeURIComponent(marketMatch[1]));
+      const interval=url.searchParams.get("interval")||"15m";
+      const limit=Math.min(1000,Math.max(50,Number(url.searchParams.get("limit")||200)));
+      if(!asset||!marketIntervals.includes(interval)||!Number.isInteger(limit)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_market_parameters",supportedMarkets:marketAssets.map(x=>x.key),supportedIntervals:marketIntervals}));}
+      const payload=await marketAssetPayload(asset,interval,limit);res.writeHead(200);return res.end(JSON.stringify(payload));
+    }
     if(url.pathname==="/api/v1/market"){
       const interval=url.searchParams.get("interval")||"15m",limit=Math.min(500,Math.max(50,Number(url.searchParams.get("limit")||150)));
       if(!allowedIntervals.has(interval)||!Number.isFinite(limit)){res.writeHead(400);return res.end(JSON.stringify({error:"invalid_parameters"}));}
@@ -528,12 +770,8 @@ const server=http.createServer(async(req,res)=>{
           message=EXCLUDED.message,payload=EXCLUDED.payload,occurred_at=EXCLUDED.occurred_at
         RETURNING id,source_event_id,received_at,(xmax = 0) AS inserted`,
         [item.sourceEventId,item.source,item.eventType,item.side,item.symbol,item.price,item.ruleNumber,item.marketRegime,item.signalStatus,item.message,JSON.stringify(item.payload),item.occurredAt]);
-      let telegram={configured:false,sent:false};
-      if(saved.rows[0]?.inserted) {
-        try { telegram=await forwardBotNotificationToTelegram(item); }
-        catch(e) { state.lastErrors.telegram=String(e.message || "telegram_delivery_failed"); telegram={configured:true,sent:false,error:"telegram_delivery_failed"}; }
-      }
-      res.writeHead(201);return res.end(JSON.stringify({status:"stored",notification:saved.rows[0],telegram}));
+      const delivery={channel:"website",stored:true,telegram:false};
+      res.writeHead(201);return res.end(JSON.stringify({status:"stored",notification:saved.rows[0],delivery}));
     }
     if(url.pathname==="/api/v1/regime"){
       const payload=await marketRegimePayload();res.writeHead(200);return res.end(JSON.stringify(payload));
@@ -549,4 +787,7 @@ await initDb();
 await collectSnapshot().catch(e=>state.lastErrors.initial=String(e));
 setInterval(()=>collectSnapshot().catch(e=>state.lastErrors.collector=String(e)),60000);
 connectSpotStream();
-server.listen(PORT,"0.0.0.0",()=>console.log(`Bitrade V2 Binance collector listening on ${PORT}`));
+connectMarketStreams();
+setInterval(()=>persistMarketQuotes().catch(error=>state.lastErrors.quote_persist=String(error?.message||error)),5000);
+seedMarketHistory().catch(error=>{state.lastErrors.market_seed=String(error?.message||error);setTimeout(()=>seedMarketHistory().catch(e=>state.lastErrors.market_seed=String(e?.message||e)),30000);});
+server.listen(PORT,"0.0.0.0",()=>console.log(`Bitrade V2 Binance multi-market collector listening on ${PORT}`));
