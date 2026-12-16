@@ -14,9 +14,9 @@ function MiniIcon({ type }: { type: "chip" | "layers" | "game" | "chart" }) {
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [workspacePage, setWorkspacePage] = useState<"market" | "rules">("market");
+  const [workspacePage, setWorkspacePage] = useState<"home" | "market" | "rules">("home");
   const closeMenu = () => setMenuOpen(false);
-  return workspacePage === "market" ? <LiveMarket onBack={() => setWorkspacePage("market")} onNavigate={setWorkspacePage} /> : workspacePage === "rules" ? <EightRule onBack={() => setWorkspacePage("market")} onNavigate={setWorkspacePage} /> : (
+  return workspacePage === "market" ? <LiveMarket onBack={() => setWorkspacePage("home")} onNavigate={setWorkspacePage} /> : workspacePage === "rules" ? <EightRule onBack={() => setWorkspacePage("home")} onNavigate={setWorkspacePage} /> : (
     <main className="site" id="home">
       <header className="header">
         <a href="#home" className="brand" aria-label="Bitrade home"><img src={logo} alt="Bitrade" /></a>
