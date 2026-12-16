@@ -681,3 +681,68 @@
  .market-rule-state{font-size:7px}
  .market-rule-status-heading h3{font-size:12px}
 }
+
+
+/* Place the V1-style market regime and 8-rule stack beside the BTC chart */
+.market-chart-detector-layout{
+  display:grid;
+  grid-template-columns:minmax(0,1.38fr) minmax(365px,1fr);
+  align-items:stretch;
+  gap:13px;
+  margin-top:18px;
+}
+.market-chart-detector-layout .market-chart-panel{
+  min-width:0;
+  margin-top:0;
+  display:flex;
+  flex-direction:column;
+}
+.market-chart-detector-layout .market-chart-column .market-chart-scroll{flex:1}
+.market-chart-detector-layout .market-rule-detector{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  gap:10px;
+  margin:0;
+}
+.market-chart-detector-layout .market-detector-summary,
+.market-chart-detector-layout .market-rule-status-panel{
+  width:100%;
+  padding:14px;
+}
+.market-chart-detector-layout .market-detector-heading h2{font-size:15px}
+.market-chart-detector-layout .market-rule-rows{gap:5px}
+.market-chart-detector-layout .market-rule-row{
+  grid-template-columns:30px 38px 42px 36px 10px 49px minmax(45px,1fr);
+  gap:3px;
+  min-height:33px;
+  padding:3px 6px;
+}
+.market-chart-detector-layout .market-rule-number{width:24px;height:24px}
+.market-chart-detector-layout .market-rule-signal{font-size:8px}
+.market-chart-detector-layout .market-rule-action{padding:3px 6px;font-size:8px}
+.market-chart-detector-layout .market-rule-state{font-size:8px}
+.market-chart-detector-layout .market-rule-detector-note,
+.market-chart-detector-layout .market-rule-detector-foot{font-size:8px}
+.market-chart-detector-layout + .market-source-note{margin-top:14px}
+@media(max-width:1050px){
+  .market-chart-detector-layout{grid-template-columns:minmax(0,1fr)}
+  .market-chart-detector-layout .market-rule-detector{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:650px){
+  .market-chart-detector-layout{gap:11px;margin-top:13px}
+  .market-chart-detector-layout .market-chart-panel{padding:14px}
+  .market-chart-detector-layout .market-rule-detector{display:flex}
+  .market-chart-detector-layout .market-detector-summary,
+  .market-chart-detector-layout .market-rule-status-panel{padding:12px}
+  .market-chart-detector-layout .market-rule-row{
+    grid-template-columns:30px 35px 39px 34px 9px 48px minmax(44px,1fr);
+    gap:3px;
+    min-height:32px;
+    padding:3px 5px;
+  }
+  .market-chart-detector-layout .market-rule-number{width:23px;height:23px}
+  .market-chart-detector-layout .market-rule-signal{font-size:7px}
+  .market-chart-detector-layout .market-rule-action{font-size:7px}
+  .market-chart-detector-layout .market-rule-state{font-size:7px}
+}

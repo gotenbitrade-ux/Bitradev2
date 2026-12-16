@@ -252,12 +252,14 @@ export default function LiveMarket({ onBack, onNavigate }: { onBack: () => void;
         <Metric label="Global Long / Short Ratio" value={ratio?.longShortRatio?number(ratio.longShortRatio,3):"—"} detail={ratio?(`Long ${number(Number(ratio.longAccount)*100,1)}% · Short ${number(Number(ratio.shortAccount)*100,1)}% · ${time(ratio.timestamp)}`):"Binance Futures accounts"} status={data?.dataStatus.futuresLongShortRatio||"error"} tone={ratioTone}/>
         <Metric label="Spot Volume · 24h" value={data?.price?.volume?compact(data.price.volume)+" BTC":"—"} detail={data?.price?.quoteVolume?"Quote volume · $"+compact(data.price.quoteVolume):"Binance Spot ticker"} status={data?.dataStatus.spot24hTicker||"error"} tone={data?.trends?.spotVolume==="up"?"positive":data?.trends?.spotVolume==="down"?"negative":"neutral"}/>
       </div>
-      <RuleDetector data={data}/>
-      <section className="market-chart-panel">
-        <div className="market-chart-heading"><div><h2>BTC/USDT Chart</h2><span>Binance Spot · Candlestick + Volume</span></div><div className="market-intervals">{INTERVALS.map(v=><button key={v} className={interval===v?"selected":""} onClick={()=>setIntervalValue(v)}>{v}</button>)}</div></div>
-        <CandleChart candles={candles}/>
-        <div className="market-chart-foot"><span>Volume · BTC</span><span>{candles.length?candles.length+" candles loaded":"No candles"}</span><span>Source: Binance</span></div>
-      </section>
+      <div className="market-chart-detector-layout">
+        <section className="market-chart-panel market-chart-column">
+          <div className="market-chart-heading"><div><h2>BTC/USDT Chart</h2><span>Binance Spot · Candlestick + Volume</span></div><div className="market-intervals">{INTERVALS.map(v=><button key={v} className={interval===v?"selected":""} onClick={()=>setIntervalValue(v)}>{v}</button>)}</div></div>
+          <CandleChart candles={candles}/>
+          <div className="market-chart-foot"><span>Volume · BTC</span><span>{candles.length?candles.length+" candles loaded":"No candles"}</span><span>Source: Binance</span></div>
+        </section>
+        <RuleDetector data={data}/>
+      </div>
       <div className="market-source-note"><b>Source policy:</b> seluruh angka dan candle pada halaman ini hanya diminta dari endpoint resmi Binance. Spot chart/volume berasal dari Binance Spot; OI, funding, dan long/short ratio berasal dari Binance USDⓈ-M Futures. Setiap metrik dapat gagal secara terpisah; tidak ada fallback ke bursa lain.</div>
       <div className="market-footer-status">{loading?"Memuat data Binance…":error?"Koneksi API belum tersedia":`Diperbarui ${lastUpdated?new Date(lastUpdated).toLocaleTimeString("id-ID"):"—"} · Auto refresh 15 detik`} · {candleStatus==="ok"?"Candles OK":"Candles unavailable"}</div>
     </section>
