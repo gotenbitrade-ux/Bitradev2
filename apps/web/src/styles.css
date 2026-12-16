@@ -225,3 +225,25 @@
   .market-metric { padding: 10px; }
   .market-metric-head { font-size: 8px; }
 }
+
+/* iPhone homepage header and CTA alignment */
+@media (max-width: 560px) {
+  .header > .menu-button { display: none !important; }
+  .header { justify-content: space-between; }
+  .header .nav-actions { margin-left: auto; }
+  .hero .eyebrow { display: none !important; }
+  .hero-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hero-buttons > .primary,
+  .hero-buttons > .secondary { width: 100%; min-width: 0; }
+  .live-market-button {
+    width: 100%;
+    max-width: none;
+    height: 49px;
+    margin-top: 12px;
+    border-radius: 13px;
+    gap: 0;
+    font-size: 14px;
+    letter-spacing: .1em;
+  }
+  .live-market-button-icon { display: none !important; }
+}
