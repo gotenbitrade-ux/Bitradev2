@@ -1,171 +1,81 @@
 import { useState } from "react";
 
-const bitradeLogo = "data:image/webp;base64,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";
+const logo = "data:image/png;base64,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";
 
-const capabilities = [
-  {
-    number: "01",
-    title: "Market Intelligence",
-    description: "Satukan data harga, open interest, funding rate, dan kondisi pasar untuk membaca pergerakan Bitcoin dengan konteks yang lebih utuh.",
-    tag: "MARKET CONTEXT",
-    icon: "◈"
-  },
-  {
-    number: "02",
-    title: "AI Strategy Engine",
-    description: "Evaluasi peluang LONG dan SHORT dengan alasan yang transparan, pengujian strategi, dan kontrol risiko sebelum eksekusi.",
-    tag: "DECISION SYSTEM",
-    icon: "⌘"
-  },
-  {
-    number: "03",
-    title: "Autonomous Paper Trading",
-    description: "Uji keputusan mesin secara otomatis dalam lingkungan simulasi. Setiap order, posisi, dan hasil tercatat untuk dievaluasi.",
-    tag: "PAPER EXECUTION",
-    icon: "↗"
-  },
-  {
-    number: "04",
-    title: "Portfolio & Trade Journal",
-    description: "Pantau ekuitas, posisi terbuka, performa, dan riwayat keputusan melalui pencatatan yang konsisten dan dapat diaudit.",
-    tag: "PERFORMANCE",
-    icon: "▤"
-  }
-];
-
-const workflow = [
-  ["01", "Observe", "Mengumpulkan dan memvalidasi data pasar."],
-  ["02", "Understand", "Menganalisis kondisi dan peluang pasar."],
-  ["03", "Decide", "Mengevaluasi strategi serta batas risiko."],
-  ["04", "Execute", "Menjalankan simulasi dan mencatat hasil."]
-];
+function MiniIcon({ type }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" };
+  if (type === "chip") return <svg viewBox="0 0 48 48" {...common}><rect x="11" y="11" width="26" height="26" rx="4"/><path d="M18 4v7m12-7v7M18 37v7m12-7v7M4 18h7m-7 12h7m26-12h7m-7 12h7"/><path d="M19 19h10v10H19z"/></svg>;
+  if (type === "layers") return <svg viewBox="0 0 48 48" {...common}><path d="m24 5 19 10-19 10L5 15 24 5Z"/><path d="m5 24 19 10 19-10M5 33l19 10 19-10"/></svg>;
+  if (type === "game") return <svg viewBox="0 0 48 48" {...common}><path d="M13 15h22a8 8 0 0 1 7.5 5.2l3 9.2a5 5 0 0 1-7.7 5.6L30 29H18l-7.8 6a5 5 0 0 1-7.7-5.6l3-9.2A8 8 0 0 1 13 15Z"/><path d="M15 20v9m-4.5-4.5h9M33 22h.1M38 27h.1"/></svg>;
+  return <svg viewBox="0 0 48 48" {...common}><path d="M7 40V26h8v14H7Zm13 0V16h8v24h-8Zm13 0V7h8v33h-8Z"/></svg>;
+}
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
-
   const closeMenu = () => setMenuOpen(false);
-
   return (
-    <main className="landing">
-      <header className="site-header">
-        <a className="wordmark" href="#home" aria-label="Bitrade home" onClick={closeMenu}><img className="brand-logo" src={bitradeLogo} alt="Bitrade" /></a>
-
-        <button className="menu-toggle" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-          <span /><span />
-        </button>
-
-        <nav className={menuOpen ? "main-nav open" : "main-nav"} aria-label="Main navigation">
-          <a href="#platform" onClick={closeMenu}>Platform</a>
-          <a href="#how-it-works" onClick={closeMenu}>How it works</a>
-          <a href="#architecture" onClick={closeMenu}>Architecture</a>
-          <a className="nav-cta" href="#platform" onClick={closeMenu}>Explore platform <span>↗</span></a>
+    <main className="site" id="home">
+      <header className="header">
+        <a href="#home" className="brand" aria-label="Bitrade home"><img src={logo} alt="Bitrade" /></a>
+        <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Buka navigasi"><span/><span/></button>
+        <nav className={menuOpen ? "nav nav-open" : "nav"}>
+          <a className="active" href="#home" onClick={closeMenu}>Home</a>
+          <a href="#fitur" onClick={closeMenu}>Fitur</a>
+          <a href="#strategi" onClick={closeMenu}>Strategi</a>
+          <a href="#dokumentasi" onClick={closeMenu}>Dokumentasi</a>
+          <a href="#harga" onClick={closeMenu}>Harga</a>
         </nav>
+        <div className="nav-actions"><a className="login" href="#masuk">Masuk</a><a className="register" href="#daftar">Daftar Gratis</a></div>
       </header>
 
-      <section className="hero" id="home">
+      <section className="hero">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="live-dot" /> A NEW STANDARD IN TRADING INTELLIGENCE</div>
-          <h1>See the market.<br />Understand the move.<br /><span>Trade with clarity.</span></h1>
-          <p className="hero-description">
-            Intelligence before execution. Bitrade brings market data, AI-driven strategy research, and disciplined trade management into one unified platform.
-          </p>
-          <div className="hero-actions">
-            <a className="button-primary" href="#platform">Discover Bitrade <span>↗</span></a>
-            <a className="button-secondary" href="#how-it-works"><span className="play-icon">▶</span> How it works</a>
-          </div>
-          <div className="hero-footnote"><span className="mini-check">✓</span> Built independently from the ground up <span className="footnote-separator">·</span> Paper trading first</div>
+          <div className="eyebrow"><span/>AI CRYPTO TRADING PLATFORM</div>
+          <h1>Trading Crypto<br/>Lebih Cerdas dengan<br/><strong>Bitrade</strong></h1>
+          <p>Platform analisis pasar berbasis AI, strategi 8 Rule,<br className="desktop-break"/> dan simulasi trading profesional (Paper Trading).</p>
+          <div className="hero-buttons"><a href="#fitur" className="primary">Mulai Gratis <span>→</span></a><a href="#demo" className="secondary">Lihat Demo</a></div>
         </div>
 
-        <div className="hero-visual" aria-label="Illustrative trading intelligence interface">
-          <div className="visual-glow" />
-          <div className="visual-topline"><span>BITRADE / MARKET INTELLIGENCE</span><span className="visual-secure"><i /> SYSTEM CONCEPT</span></div>
-          <div className="visual-heading"><div><small>MARKET OVERVIEW</small><strong>Intelligence at a glance.</strong></div><span className="visual-period">BTC / USDT</span></div>
-          <div className="chart-card">
-            <div className="chart-labels"><span>MARKET STRUCTURE</span><span>ILLUSTRATIVE PREVIEW</span></div>
-            <svg className="market-chart" viewBox="0 0 620 250" role="img" aria-label="Illustrative market price line, not live market data">
-              <defs>
-                <linearGradient id="chartArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#b7f36b" stopOpacity=".22"/><stop offset="100%" stopColor="#b7f36b" stopOpacity="0"/></linearGradient>
-                <linearGradient id="chartLine" x1="0" x2="1" y1="0" y2="0"><stop offset="0%" stopColor="#6eaa4b"/><stop offset="100%" stopColor="#c8ff82"/></linearGradient>
-              </defs>
-              <g className="chart-grid">
-                <path d="M0 35H620M0 85H620M0 135H620M0 185H620M0 235H620" />
-                <path d="M70 0V250M190 0V250M310 0V250M430 0V250M550 0V250" />
-              </g>
-              <path className="chart-area" d="M0 190 L28 177 L55 187 L82 150 L110 164 L138 135 L164 149 L190 115 L218 126 L246 102 L273 119 L300 84 L328 96 L356 65 L383 83 L410 59 L438 74 L465 48 L493 62 L520 34 L548 47 L576 23 L600 33 L620 12 V250 H0Z" />
-              <path className="chart-line" d="M0 190 L28 177 L55 187 L82 150 L110 164 L138 135 L164 149 L190 115 L218 126 L246 102 L273 119 L300 84 L328 96 L356 65 L383 83 L410 59 L438 74 L465 48 L493 62 L520 34 L548 47 L576 23 L600 33 L620 12" />
-              <circle cx="620" cy="12" r="5" className="chart-point" />
-            </svg>
-            <div className="chart-axis"><span>ILLUSTRATIVE DATA</span><span>MARKET DATA CONNECTOR: NOT YET ACTIVE</span></div>
-          </div>
-          <div className="visual-bottom">
-            <div className="signal-preview"><span className="preview-icon">◈</span><div><small>STRATEGY INTELLIGENCE</small><strong>Context before signal</strong></div><span className="preview-arrow">↗</span></div>
-            <div className="signal-preview"><span className="preview-icon">⌁</span><div><small>EXECUTION ENVIRONMENT</small><strong>Paper mode first</strong></div><span className="preview-status">SAFE</span></div>
-          </div>
-          <div className="visual-caption">DESIGNED FOR PRECISION. BUILT FOR DISCIPLINE.</div>
-        </div>
-        <div className="hero-scroll"><span /> SCROLL TO EXPLORE</div>
-      </section>
-
-      <section className="trust-strip" aria-label="Platform principles">
-        <div><span className="strip-icon">◈</span><strong>DATA-DRIVEN</strong><small>Market context, not noise</small></div>
-        <div><span className="strip-icon">⌘</span><strong>AI-ASSISTED</strong><small>Explainable strategy research</small></div>
-        <div><span className="strip-icon">◎</span><strong>RISK-AWARE</strong><small>Simulation before live execution</small></div>
-        <div><span className="strip-icon">▤</span><strong>FULLY TRACEABLE</strong><small>Decisions and trade history</small></div>
-      </section>
-
-      <section className="platform-section section-wrap" id="platform">
-        <div className="section-intro">
-          <div><span className="eyebrow">THE BITRADE ECOSYSTEM / 01</span><h2>Everything connected.<br /><span>One intelligence layer.</span></h2></div>
-          <p>From understanding market conditions to reviewing every trade, each part of Bitrade is designed to work as one coherent system.</p>
-        </div>
-        <div className="capability-grid">
-          {capabilities.map((item) => (
-            <article className="capability-card" key={item.number}>
-              <div className="capability-top"><span>{item.number} / 04</span><span className="capability-icon">{item.icon}</span></div>
-              <div className="capability-content"><span className="capability-tag">{item.tag}</span><h3>{item.title}</h3><p>{item.description}</p></div>
-              <div className="capability-bottom"><span>CORE PLATFORM MODULE</span><span>↗</span></div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="process-section" id="how-it-works">
-        <div className="section-wrap process-inner">
-          <div className="process-heading"><span className="eyebrow">THE INTELLIGENCE LOOP / 02</span><h2>From raw data<br />to <span>informed action.</span></h2><p>A disciplined workflow connects every market observation to a reasoned decision and a measurable outcome.</p></div>
-          <div className="process-list">
-            {workflow.map(([number, title, description]) => (
-              <div className="process-step" key={number}><span className="process-number">{number}</span><div><h3>{title}</h3><p>{description}</p></div><span className="process-arrow">↗</span></div>
-            ))}
+        <div className="hero-art" aria-label="Ilustrasi laptop dengan dashboard trading Bitrade">
+          <div className="light-wave wave-one"/><div className="light-wave wave-two"/>
+          <div className="laptop">
+            <div className="screen-shell">
+              <div className="screen">
+                <div className="screen-brand"><img src={logo} alt="Bitrade"/></div>
+                <div className="screen-layout">
+                  <aside className="screen-sidebar">
+                    <div className="side-active">▦ <span>Dashboard</span></div><div>⌁ <span>Signal</span></div><div>◫ <span>8 Rule</span></div><div>▤ <span>Jurnal</span></div><div>▣ <span>Portofolio</span></div><div>⚙ <span>Pengaturan</span></div>
+                  </aside>
+                  <div className="screen-main">
+                    <div className="screen-top"><div><small>BTC/USDT</small><strong>48,900.00 <em>+1.72%</em></strong></div><div className="bullish">Market Status <b>Bullish</b></div></div>
+                    <div className="screen-chart-row">
+                      <div className="screen-chart">
+                        <svg viewBox="0 0 420 175" preserveAspectRatio="none"><defs><linearGradient id="tradeLine" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#25d58a" stopOpacity=".25"/><stop offset="1" stopColor="#25d58a" stopOpacity="0"/></linearGradient></defs><path d="M0 144 L18 132 35 138 52 112 69 121 86 93 103 106 120 80 137 92 154 62 171 76 188 51 205 68 222 39 239 53 256 30 273 45 290 23 307 40 324 19 341 32 358 11 375 23 392 5 410 13" fill="none" stroke="#25d58a" strokeWidth="3" strokeLinejoin="round"/><path d="M0 144 L18 132 35 138 52 112 69 121 86 93 103 106 120 80 137 92 154 62 171 76 188 51 205 68 222 39 239 53 256 30 273 45 290 23 307 40 324 19 341 32 358 11 375 23 392 5 410 13 V175 H0Z" fill="url(#tradeLine)"/></svg>
+                        <div className="chart-vol">{Array.from({length:27},(_,i)=><i key={i} style={{height:(12+(i*17)%34)+"px"}} className={i%4===0?"red":""}/>)}</div>
+                        <div className="timeframes"><span>15m</span><span>1h</span><span>4h</span><span>1D</span><span>1W</span></div>
+                      </div>
+                      <div className="screen-metrics"><div><small>Open Interest</small><b>$28.45B <i>+3.21%</i></b></div><div><small>Funding Rate</small><b>+0.010%</b></div><div><small>L/S Ratio</small><b>1.32</b></div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="laptop-base"><div className="trackpad"/></div>
           </div>
         </div>
       </section>
 
-      <section className="architecture-section section-wrap" id="architecture">
-        <div className="architecture-copy"><span className="eyebrow">BUILT ON A CLEAN FOUNDATION / 03</span><h2>Independent by design.<br /><span>Engineered for what’s next.</span></h2><p>Bitrade V2 is being developed from the ground up, with its own application, API, trading engine, and data layer. No inherited legacy code. No hidden dependency on the previous platform.</p><a className="text-link" href="https://github.com/gotenbitrade-ux/Bitradev2" target="_blank" rel="noreferrer">View development repository <span>↗</span></a></div>
-        <div className="architecture-stack">
-          <div className="stack-item"><span className="stack-index">01</span><div><strong>BITRADE WEB</strong><small>Interface & experience</small></div><span className="stack-status">IN DEVELOPMENT</span></div>
-          <div className="stack-connector" />
-          <div className="stack-item"><span className="stack-index">02</span><div><strong>INTELLIGENCE API</strong><small>Cloudflare Workers</small></div><span className="stack-status">IN DEVELOPMENT</span></div>
-          <div className="stack-connector" />
-          <div className="stack-item"><span className="stack-index">03</span><div><strong>TRADING & RISK ENGINE</strong><small>Paper execution first</small></div><span className="stack-status">IN DEVELOPMENT</span></div>
-          <div className="stack-connector" />
-          <div className="stack-item"><span className="stack-index">04</span><div><strong>DATA & LEDGER</strong><small>Dedicated V2 database</small></div><span className="stack-status">IN DEVELOPMENT</span></div>
-        </div>
+      <section className="feature-strip" id="fitur">
+        <article><div className="feature-icon"><MiniIcon type="chip"/></div><div><h3>AI Signal</h3><p>Sinyal berbasis analisis<br/>multi-indikator.</p></div></article>
+        <article><div className="feature-icon"><MiniIcon type="layers"/></div><div><h3>8 Rule Strategy</h3><p>Strategi utama berbasis<br/>Price, OI, dan Funding Rate.</p></div></article>
+        <article><div className="feature-icon"><MiniIcon type="game"/></div><div><h3>Paper Trading</h3><p>Simulasi trading untuk<br/>uji strategi tanpa risiko.</p></div></article>
+        <article><div className="feature-icon"><MiniIcon type="chart"/></div><div><h3>Analisis Pasar</h3><p>Data real-time, on-chain,<br/>dan berita terkurasi.</p></div></article>
       </section>
 
-      <section className="closing-section">
-        <div className="closing-glow" />
-        <span className="eyebrow">THE NEXT CHAPTER STARTS HERE</span>
-        <h2>Think clearly.<br /><span>Trade intelligently.</span></h2>
-        <p>One platform. A complete view of the market. A more disciplined way to approach every decision.</p>
-        <a className="button-primary" href="#home">Back to top <span>↑</span></a>
-      </section>
-
-      <footer className="site-footer">
-        <a className="wordmark footer-wordmark" href="#home"><img className="brand-logo" src={bitradeLogo} alt="Bitrade" /></a>
-        <span>INDEPENDENTLY BUILT · BITRADE V2</span>
-        <span>© 2026 BITRADE. ALL RIGHTS RESERVED.</span>
-      </footer>
+      <section className="below" id="strategi"><div className="section-kicker">STRATEGI BITRADE</div><h2>Analisis yang terstruktur.<br/><span>Keputusan yang lebih disiplin.</span></h2><p>Bitrade menggabungkan pembacaan kondisi pasar, strategi 8 Rule, dan simulasi paper trading. Semua keputusan dapat dievaluasi sebelum sistem live trading dipertimbangkan.</p></section>
+      <section className="below secondary-section" id="dokumentasi"><div className="section-kicker">DOKUMENTASI</div><h2>Dibangun dari fondasi baru.</h2><p>Bitrade V2 dikembangkan secara independen dengan aplikasi, API, mesin trading, dan database khusus. Tahap awal difokuskan pada paper trading.</p><a href="https://github.com/gotenbitrade-ux/Bitradev2" target="_blank" rel="noreferrer">Lihat repository pengembangan ↗</a></section>
+      <section className="pricing" id="harga"><div><div className="section-kicker">AKSES PLATFORM</div><h2>Mulai dari paper trading.</h2><p>Fitur dan paket layanan akan diumumkan setelah platform siap digunakan.</p></div><span className="coming-soon">COMING SOON</span></section>
+      <footer><a href="#home" className="footer-brand"><img src={logo} alt="Bitrade"/></a><span>BITRADE V2 · AI CRYPTO TRADING PLATFORM</span><span>© 2026 BITRADE</span></footer>
     </main>
   );
 }
