@@ -194,7 +194,7 @@ export default function Bot({ onBack, onNavigate }: {
       <section className="bot-connection-panel">
         <div className="bot-connection-indicator">
           <span className={payload?.ingestEnabled ? "bot-connection-dot ready" : "bot-connection-dot waiting"} />
-          <div><strong>{payload?.ingestEnabled ? "API penerimaan aktif" : "Menunggu konfigurasi API"}</strong><small>{payload?.ingestEnabled ? "Endpoint siap menerima notifikasi dengan autentikasi server-to-server." : "Halaman dan arsip sudah dibuat. Token penerimaan perlu diaktifkan sebelum V1 mengirim data."}</small></div>
+          <div><strong>{payload?.ingestEnabled ? "API penerimaan aktif" : "Menunggu konfigurasi API"}</strong><small>{payload?.ingestEnabled ? "Endpoint siap menerima event dari mesin Bitrade V2 dan meneruskannya ke Telegram jika sudah terhubung." : "Halaman dan arsip sudah dibuat. Token API internal perlu diaktifkan sebelum mesin Bitrade V2 mengirim event."}</small></div>
         </div>
         <div className="bot-endpoint"><small>ENDPOINT PENERIMAAN</small><code>{ENDPOINT}</code></div>
       </section>
@@ -264,7 +264,7 @@ export default function Bot({ onBack, onNavigate }: {
         </div>
 
         {loading && !payload ? <div className="bot-empty"><span className="bot-empty-icon">↻</span><b>Memuat arsip notifikasi…</b></div>
-          : visibleNotifications.length === 0 ? <div className="bot-empty"><span className="bot-empty-icon">⌁</span><b>{notifications.length === 0 ? "Belum ada notifikasi bot" : "Tidak ada notifikasi pada filter ini"}</b><p>{notifications.length === 0 ? "Saat API V1 dihubungkan, setiap notifikasi baru akan masuk dan tersimpan di halaman ini." : "Pilih filter lain untuk melihat kategori notifikasi lainnya."}</p></div>
+          : visibleNotifications.length === 0 ? <div className="bot-empty"><span className="bot-empty-icon">⌁</span><b>{notifications.length === 0 ? "Belum ada notifikasi bot" : "Tidak ada notifikasi pada filter ini"}</b><p>{notifications.length === 0 ? "Saat mesin Bitrade V2 mengirim event, notifikasi baru akan masuk dan tersimpan di halaman ini." : "Pilih filter lain untuk melihat kategori notifikasi lainnya."}</p></div>
           : <div className="bot-notification-list">
             {visibleNotifications.map(item => <article className="bot-notification-card" key={item.id}>
               <div className="bot-notification-top">
