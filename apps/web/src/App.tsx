@@ -15,7 +15,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [liveMarketOpen, setLiveMarketOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
-  return (
+  return liveMarketOpen ? <LiveMarket onBack={() => setLiveMarketOpen(false)} /> : (
     <main className="site" id="home">
       <header className="header">
         <a href="#home" className="brand" aria-label="Bitrade home"><img src={logo} alt="Bitrade" /></a>
