@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MARKET_NEWS_SENTIMENT } from "./News";
 
 type Candle = [number, string, string, string, string, string, number, string, number, string, string, string];
 type MarketPayload = {
@@ -10,6 +11,7 @@ type MarketPayload = {
   price: { lastPrice?: string; priceChangePercent?: string; volume?: string; quoteVolume?: string } | null;
   candles: Candle[];
   futures: {
+    ticker24h?: { lastPrice?: string; priceChangePercent?: string; priceChange?: string } | null;
     premiumIndex: { lastFundingRate?: string; nextFundingTime?: number; markPrice?: string } | null;
     openInterest: { openInterest?: string; time?: number } | null;
     openInterestHistory: { sumOpenInterest?: string; sumOpenInterestValue?: string; timestamp?: number }[] | null;
@@ -35,6 +37,116 @@ const compact = (value?: string | number | null) => {
   return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n);
 };
 const time = (value?: number) => value ? new Date(value).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" }) : "—";
+
+
+type RuleDirection = "up" | "down";
+type RuleFunding = "positive" | "negative";
+type RuleRow = {
+  id: number;
+  price: RuleDirection;
+  oi: RuleDirection;
+  funding: RuleFunding;
+  action: "LONG" | "SHORT" | "WAIT";
+  status: string;
+  regime: string;
+  tone: "bullish" | "bearish" | "neutral";
+};
+const RULE_ROWS: RuleRow[] = [
+  { id: 1, price: "up", oi: "up", funding: "positive", action: "LONG", status: "Bullish", regime: "Bullish kuat", tone: "bullish" },
+  { id: 2, price: "up", oi: "up", funding: "negative", action: "LONG", status: "Siaga", regime: "Bullish siaga", tone: "bullish" },
+  { id: 3, price: "up", oi: "down", funding: "positive", action: "WAIT", status: "Netral", regime: "Bullish ringan", tone: "bullish" },
+  { id: 4, price: "up", oi: "down", funding: "negative", action: "WAIT", status: "Netral", regime: "Bullish lemah", tone: "neutral" },
+  { id: 5, price: "down", oi: "down", funding: "negative", action: "WAIT", status: "Netral", regime: "Bearish ringan", tone: "neutral" },
+  { id: 6, price: "down", oi: "down", funding: "positive", action: "SHORT", status: "Konfirmasi", regime: "Bearish konfirmasi", tone: "bearish" },
+  { id: 7, price: "down", oi: "up", funding: "negative", action: "SHORT", status: "Siaga", regime: "Bearish siaga", tone: "bearish" },
+  { id: 8, price: "down", oi: "up", funding: "positive", action: "SHORT", status: "Bearish", regime: "Bearish kuat", tone: "bearish" }
+];
+const latestNewsLabel = MARKET_NEWS_SENTIMENT?.sentiment === "positive" ? "Positif"
+  : MARKET_NEWS_SENTIMENT?.sentiment === "negative" ? "Negatif"
+  : MARKET_NEWS_SENTIMENT?.sentiment === "neutral" ? "Netral" : "—";
+
+function RuleDetector({ data }: { data: MarketPayload | null }) {
+  const futuresPriceChange = Number(data?.futures.ticker24h?.priceChangePercent);
+  const priceReady = data?.dataStatus.futures24hTicker === "ok" && Number.isFinite(futuresPriceChange) && futuresPriceChange !== 0;
+  const oiTrend = data?.futures.oiTrend24h;
+  const oiReady = oiTrend?.status === "ok" && (oiTrend.direction === "up" || oiTrend.direction === "down");
+  const fundingValue = Number(data?.futures.premiumIndex?.lastFundingRate);
+  const fundingReady = data?.dataStatus.futuresPremiumIndex === "ok" && Number.isFinite(fundingValue) && fundingValue !== 0;
+  const priceDirection: RuleDirection | null = priceReady ? (futuresPriceChange > 0 ? "up" : "down") : null;
+  const oiDirection: RuleDirection | null = oiReady ? (oiTrend.direction as RuleDirection) : null;
+  const fundingDirection: RuleFunding | null = fundingReady ? (fundingValue > 0 ? "positive" : "negative") : null;
+  const activeRule = priceDirection && oiDirection && fundingDirection
+    ? RULE_ROWS.find(rule => rule.price === priceDirection && rule.oi === oiDirection && rule.funding === fundingDirection) || null
+    : null;
+  const newsSentiment = MARKET_NEWS_SENTIMENT?.sentiment || null;
+  const longBlocked = activeRule?.id === 1 && newsSentiment !== "positive";
+  const shortBlocked = activeRule?.id === 8 && newsSentiment === "positive";
+  const newsBlocked = Boolean(longBlocked || shortBlocked);
+  const regime = activeRule ? (newsBlocked
+    ? activeRule.id === 1 ? "Bullish · tertahan News" : "Bearish · tertahan News positif"
+    : activeRule.regime) : "Menunggu data 24H";
+  const tone = activeRule ? (newsBlocked ? "neutral" : activeRule.tone) : "unknown";
+  const regimeIcon = activeRule?.tone === "bullish" ? "🐂" : activeRule?.tone === "bearish" ? "🐻" : "⚖️";
+  const priceChip = priceReady
+    ? "Harga " + (priceDirection === "up" ? "▲ Naik" : "▼ Turun") + " · " + (futuresPriceChange > 0 ? "+" : "") + futuresPriceChange.toFixed(2) + "%"
+    : "Harga · belum tersedia";
+  const oiChip = oiReady && oiTrend?.changePercent !== null && oiTrend?.changePercent !== undefined
+    ? "OI " + (oiDirection === "up" ? "▲ Naik" : "▼ Turun") + " · " + (oiTrend.changePercent > 0 ? "+" : "") + oiTrend.changePercent.toFixed(2) + "%"
+    : "OI · data 24H belum lengkap";
+  const fundingChip = fundingReady
+    ? "Funding " + (fundingDirection === "positive" ? "+ Positif" : "− Negatif") + " · " + (fundingValue * 100).toFixed(4) + "%"
+    : "Funding · belum tersedia";
+  const missing = [
+    !priceReady ? "Harga Futures 24H" : null,
+    !oiReady ? "riwayat OI 24H" : null,
+    !fundingReady ? "tanda Funding Rate" : null
+  ].filter(Boolean);
+  return <section className="market-rule-detector">
+    <div className="market-detector-summary">
+      <div className="market-detector-heading">
+        <div><div className="section-kicker">24H MARKET REGIME DETECTOR</div><h2>Kondisi Pasar (Ringkas)</h2></div>
+        <span className="market-detector-timeframe">24H</span>
+      </div>
+      <div className={"market-detector-regime " + tone}>
+        <span className="market-detector-regime-icon">{activeRule ? regimeIcon : "◷"}</span>
+        <div><strong>{regime}</strong><small>{activeRule ? "Rule #" + activeRule.id + " terdeteksi" + (newsBlocked ? " · tindakan ditahan filter berita" : "") : (missing.length ? "Menunggu " + missing.join(", ") : "Belum ada kombinasi rule yang cocok")}</small></div>
+      </div>
+      <div className="market-detector-chips">
+        <span className={priceReady ? (priceDirection === "up" ? "up" : "down") : "muted"}>{priceChip}</span>
+        <span className={oiReady ? (oiDirection === "up" ? "up" : "down") : "muted"}>{oiChip}</span>
+        <span className={fundingReady ? (fundingDirection === "positive" ? "up" : "down") : "muted"}>{fundingChip}</span>
+        <span className={MARKET_NEWS_SENTIMENT ? "news-" + MARKET_NEWS_SENTIMENT.sentiment : "muted"}>News · {latestNewsLabel}</span>
+      </div>
+      <div className="market-detector-news-note">
+        News: {MARKET_NEWS_SENTIMENT ? MARKET_NEWS_SENTIMENT.source + " · " + MARKET_NEWS_SENTIMENT.time + " · snapshot halaman News" : "belum tersedia"}.
+        {activeRule?.id === 1 ? " Rule #1 hanya membuka kandidat LONG jika sentimen berita positif." : null}
+        {activeRule?.id === 8 ? " Rule #8 ditahan jika sentimen berita positif." : null}
+      </div>
+    </div>
+    <div className="market-rule-status-panel">
+      <div className="market-rule-status-heading"><h3>Status Rule (Harga – OI – Funding)</h3><span>8 RULE</span></div>
+      <div className="market-rule-rows">
+        {RULE_ROWS.map(rule => {
+          const isActive = activeRule?.id === rule.id;
+          const blocked = isActive && ((rule.id === 1 && longBlocked) || (rule.id === 8 && shortBlocked));
+          const action = blocked ? "WAIT" : rule.action;
+          const rowStatus = blocked ? "News Filter" : rule.status;
+          return <div key={rule.id} className={"market-rule-row " + (isActive ? "active " : "") + rule.tone}>
+            <span className="market-rule-number">#{rule.id}</span>
+            <span className={"market-rule-signal " + rule.price}>P <b>{rule.price === "up" ? "▲" : "▼"}</b></span>
+            <span className={"market-rule-signal " + rule.oi}>OI <b>{rule.oi === "up" ? "▲" : "▼"}</b></span>
+            <span className={"market-rule-signal " + rule.funding}>F <b>{rule.funding === "positive" ? "+" : "−"}</b></span>
+            <span className="market-rule-arrow">→</span>
+            <span className={"market-rule-action " + action.toLowerCase()}>{action}</span>
+            <span className="market-rule-state">{isActive ? rowStatus : rule.status}</span>
+          </div>;
+        })}
+      </div>
+      <div className="market-rule-detector-note">Formula hanya memakai arah Harga Futures 24H, perubahan OI sekitar 24H, dan tanda Funding Rate. Rule #2 dan #7 memerlukan konteks siklus (pullback/rebound pertama), jadi bukan perintah entry otomatis setiap kali muncul.</div>
+      <div className="market-rule-detector-foot">Sumber: Binance USDⓈ-M Futures · OI memakai snapshot historis 1 jam yang membentang sekitar 24 jam · data pasar diperbarui sekitar 60 detik. Chart timeframe hanya untuk konfirmasi.</div>
+    </div>
+  </section>;
+}
 
 function CandleChart({ candles }: { candles: Candle[] }) {
   const points = useMemo(() => {
@@ -140,6 +252,7 @@ export default function LiveMarket({ onBack, onNavigate }: { onBack: () => void;
         <Metric label="Global Long / Short Ratio" value={ratio?.longShortRatio?number(ratio.longShortRatio,3):"—"} detail={ratio?(`Long ${number(Number(ratio.longAccount)*100,1)}% · Short ${number(Number(ratio.shortAccount)*100,1)}% · ${time(ratio.timestamp)}`):"Binance Futures accounts"} status={data?.dataStatus.futuresLongShortRatio||"error"} tone={ratioTone}/>
         <Metric label="Spot Volume · 24h" value={data?.price?.volume?compact(data.price.volume)+" BTC":"—"} detail={data?.price?.quoteVolume?"Quote volume · $"+compact(data.price.quoteVolume):"Binance Spot ticker"} status={data?.dataStatus.spot24hTicker||"error"} tone={data?.trends?.spotVolume==="up"?"positive":data?.trends?.spotVolume==="down"?"negative":"neutral"}/>
       </div>
+      <RuleDetector data={data}/>
       <section className="market-chart-panel">
         <div className="market-chart-heading"><div><h2>BTC/USDT Chart</h2><span>Binance Spot · Candlestick + Volume</span></div><div className="market-intervals">{INTERVALS.map(v=><button key={v} className={interval===v?"selected":""} onClick={()=>setIntervalValue(v)}>{v}</button>)}</div></div>
         <CandleChart candles={candles}/>
