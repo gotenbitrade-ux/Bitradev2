@@ -55,8 +55,8 @@ async function collectSnapshot() {
     ["ticker", "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"],
     ["premium", "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"],
     ["oi", "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT"],
-    ["oiHist", "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=5m&limit=1"],
-    ["ratio", "https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=5m&limit=1"]
+    ["oiHist", "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=5m&limit=2"],
+    ["ratio", "https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=5m&limit=2"]
   ];
   const results = await Promise.allSettled(endpoints.map(([,url])=>binance(url)));
   const data={};
