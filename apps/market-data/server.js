@@ -119,8 +119,16 @@ async function initDb() {
       symbol TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'INACTIVE' CHECK (status IN ('ACTIVE','INACTIVE','ERROR')),
       last_heartbeat_at TIMESTAMPTZ, last_scan_at TIMESTAMPTZ, message TEXT,
+      starting_balance_usdt NUMERIC NOT NULL DEFAULT 500,
+      cash_balance_usdt NUMERIC NOT NULL DEFAULT 500,
+      leverage NUMERIC NOT NULL DEFAULT 10,
+      last_processed_notification_id BIGINT NOT NULL DEFAULT 0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE paper_trade_engines ADD COLUMN IF NOT EXISTS starting_balance_usdt NUMERIC NOT NULL DEFAULT 500;
+    ALTER TABLE paper_trade_engines ADD COLUMN IF NOT EXISTS cash_balance_usdt NUMERIC NOT NULL DEFAULT 500;
+    ALTER TABLE paper_trade_engines ADD COLUMN IF NOT EXISTS leverage NUMERIC NOT NULL DEFAULT 10;
+    ALTER TABLE paper_trade_engines ADD COLUMN IF NOT EXISTS last_processed_notification_id BIGINT NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS telegram_config (
       id SMALLINT PRIMARY KEY CHECK (id = 1),
       bot_token_ciphertext TEXT NOT NULL,
@@ -640,7 +648,13 @@ async function paperTradesPayload(marketKey, status, limit) {
   return {
     source:"BITRADE PostgreSQL",market:marketKey,statusFilter:status,
     trades:trades.rows.map(paperTradeRow),
-    engines:engineResult.rows.map(row=>({engineId:row.engine_id,marketKey:row.market_key,symbol:row.symbol,status:row.status,lastHeartbeatAt:row.last_heartbeat_at,lastScanAt:row.last_scan_at,message:row.message,updatedAt:row.updated_at})),
+    engines:engineResult.rows.map(row=>({
+      engineId:row.engine_id,marketKey:row.market_key,symbol:row.symbol,status:row.status,
+      lastHeartbeatAt:row.last_heartbeat_at,lastScanAt:row.last_scan_at,message:row.message,
+      startingBalanceUsdt:row.starting_balance_usdt,cashBalanceUsdt:row.cash_balance_usdt,
+      leverage:row.leverage,lastProcessedNotificationId:String(row.last_processed_notification_id||0),
+      updatedAt:row.updated_at
+    })),
     stats:{
       totalTrades:Number(x.total_trades||0),openTrades:Number(x.open_trades||0),closedTrades:closed,wins,losses,
       winRate:wins+losses?(wins/(wins+losses))*100:0,
@@ -650,6 +664,182 @@ async function paperTradesPayload(marketKey, status, limit) {
     updatedAt:new Date().toISOString()
   };
 }
+function paperRound(value) {
+  return Number(Number(value).toFixed(10));
+}
+function paperOpenPnl(side, entryPrice, markPrice, quantity, margin) {
+  const raw = (side === "LONG" ? markPrice - entryPrice : entryPrice - markPrice) * quantity;
+  return paperRound(Math.max(raw, -Math.max(0, margin)));
+}
+async function initializePaperTradeEngine(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_payload");
+  const key=cleanText(body.market_key??body.marketKey??body.market,12)?.toUpperCase()||"";
+  const market=paperTradeMarkets.get(key);
+  if (!market) throw new Error("unsupported_market");
+  const engineId="bitrade-auto-paper-"+market.key.toLowerCase();
+  const rawCursor=Number(body.last_processed_notification_id??body.lastProcessedNotificationId??0);
+  if (!Number.isSafeInteger(rawCursor)||rawCursor<0) throw new Error("invalid_last_processed_notification_id");
+  const result=await pool.query(
+    "INSERT INTO paper_trade_engines(engine_id,market_key,symbol,status,last_heartbeat_at,last_scan_at,message,starting_balance_usdt,cash_balance_usdt,leverage,last_processed_notification_id,updated_at) "+
+    "VALUES($1,$2,$3,'ACTIVE',NOW(),NOW(),'Paper engine initialized',500,500,10,$4,NOW()) "+
+    "ON CONFLICT(engine_id) DO UPDATE SET status='ACTIVE',last_heartbeat_at=NOW(),last_scan_at=NOW(),message='Paper engine online',updated_at=NOW() RETURNING *",
+    [engineId,market.key,market.symbol,rawCursor]
+  );
+  const row=result.rows[0];
+  if (row.market_key!==market.key || row.symbol!==market.symbol) throw new Error("engine_market_mismatch");
+  return row;
+}
+async function processPaperTradeSignal(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_payload");
+  const key=cleanText(body.market_key??body.marketKey??body.market,12)?.toUpperCase()||"";
+  const market=paperTradeMarkets.get(key);
+  if (!market) throw new Error("unsupported_market");
+  const notificationId=Number(body.notification_id??body.notificationId);
+  if (!Number.isSafeInteger(notificationId)||notificationId<1) throw new Error("invalid_notification_id");
+  const eligible=body.eligible===true;
+  const side=cleanText(body.side,12)?.toUpperCase()||"";
+  if (eligible && side!=="LONG" && side!=="SHORT") throw new Error("invalid_side");
+  const price=Number(body.price);
+  const signalMessage=cleanText(body.message,4000)||"Confirmed-1 signal";
+  const signalStatus=cleanText(body.signal_status??body.signalStatus,160);
+  const occurredAt=paperDate(body.occurred_at??body.occurredAt,"occurred_at")||new Date().toISOString();
+  const ruleValue=Number(body.rule_number??body.ruleNumber);
+  const ruleNumber=Number.isInteger(ruleValue)&&ruleValue>=1&&ruleValue<=8?ruleValue:null;
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const engineResult=await client.query("SELECT * FROM paper_trade_engines WHERE market_key=$1 FOR UPDATE",[market.key]);
+    const engine=engineResult.rows[0];
+    if (!engine || engine.engine_id!=="bitrade-auto-paper-"+market.key.toLowerCase()) throw new Error("engine_not_initialized");
+    const cursor=Number(engine.last_processed_notification_id||0);
+    if (notificationId<=cursor) {
+      await client.query("COMMIT");
+      return {status:"duplicate",marketKey:market.key,lastProcessedNotificationId:String(cursor)};
+    }
+    const advanceCursor=async message=>{
+      await client.query(
+        "UPDATE paper_trade_engines SET last_processed_notification_id=$2,last_heartbeat_at=NOW(),last_scan_at=NOW(),status='ACTIVE',message=$3,updated_at=NOW() WHERE engine_id=$1",
+        [engine.engine_id,notificationId,message]
+      );
+    };
+    if (!eligible) {
+      await advanceCursor(cleanText(body.skip_reason,300)||"Signal ignored: not a confirmed-1 entry");
+      await client.query("COMMIT");
+      return {status:"ignored",marketKey:market.key,lastProcessedNotificationId:String(notificationId)};
+    }
+    if (!Number.isFinite(price)||price<=0) {
+      await advanceCursor("Confirmed-1 signal skipped: valid price unavailable");
+      await client.query("COMMIT");
+      return {status:"skipped_no_price",marketKey:market.key,lastProcessedNotificationId:String(notificationId)};
+    }
+    const openResult=await client.query(
+      "SELECT * FROM paper_trades WHERE engine_id=$1 AND status IN ('OPEN','PARTIALLY_CLOSED') ORDER BY opened_at DESC,id DESC LIMIT 1 FOR UPDATE",
+      [engine.engine_id]
+    );
+    const open=openResult.rows[0]||null;
+    let cashBalance=Number(engine.cash_balance_usdt??500);
+    let closedTrade=null;
+    if (open && open.side===side) {
+      const margin=Number(open.margin_usdt||cashBalance);
+      const unrealized=paperOpenPnl(open.side,Number(open.entry_price),price,Number(open.quantity||0),margin);
+      await client.query(
+        "UPDATE paper_trades SET last_mark_price=$2,unrealized_pnl_usdt=$3,updated_at=NOW(),payload=COALESCE(payload,'{}'::jsonb)||$4::jsonb WHERE trade_id=$1",
+        [open.trade_id,String(price),String(unrealized),JSON.stringify({last_confirmed_signal_id:notificationId,last_signal_status:signalStatus})]
+      );
+      await advanceCursor("Confirmed-1 "+side+" received; existing "+side+" position retained");
+      await client.query("COMMIT");
+      return {status:"same_side_retained",marketKey:market.key,side,tradeId:open.trade_id,lastProcessedNotificationId:String(notificationId)};
+    }
+    if (open) {
+      const entry=Number(open.entry_price);
+      const quantity=Number(open.quantity||0);
+      const margin=Math.max(0,Number(open.margin_usdt||0));
+      const rawPnl=(open.side==="LONG"?price-entry:entry-price)*quantity;
+      const realized=paperRound(Math.max(rawPnl,-margin));
+      const realizedPercent=margin>0?paperRound(realized/margin*100):0;
+      const capped=rawPnl< -margin;
+      const exitReason="Signal pembalikan "+side+" TERKONFIRMASI 1 · notification #"+notificationId+(capped?" · isolated margin loss capped":"");
+      const closed=await client.query(
+        "UPDATE paper_trades SET status='CLOSED',exit_price=$2,last_mark_price=$2,realized_pnl_usdt=$3,realized_pnl_percent=$4,unrealized_pnl_usdt=0,closed_at=$5,exit_reason=$6,payload=COALESCE(payload,'{}'::jsonb)||$7::jsonb,updated_at=NOW() WHERE trade_id=$1 RETURNING *",
+        [open.trade_id,String(price),String(realized),String(realizedPercent),occurredAt,exitReason,JSON.stringify({reversal_notification_id:notificationId,reversal_signal:signalMessage,isolated_margin_loss_capped:capped})]
+      );
+      closedTrade=paperTradeRow(closed.rows[0]);
+      cashBalance=paperRound(Math.max(0,cashBalance+realized));
+    }
+    if (cashBalance<=0) {
+      await client.query(
+        "UPDATE paper_trade_engines SET cash_balance_usdt=0,last_processed_notification_id=$2,last_heartbeat_at=NOW(),last_scan_at=NOW(),status='INACTIVE',message='Equity exhausted; no new paper entry',updated_at=NOW() WHERE engine_id=$1",
+        [engine.engine_id,notificationId]
+      );
+      await client.query("COMMIT");
+      return {status:"closed_equity_exhausted",marketKey:market.key,closedTrade,lastProcessedNotificationId:String(notificationId),cashBalanceUsdt:"0"};
+    }
+    const leverage=10;
+    const margin=cashBalance;
+    const notional=paperRound(margin*leverage);
+    const quantity=paperRound(notional/price);
+    const tpMove=1/leverage;
+    const slMove=0.5/leverage;
+    const tpPrice=paperRound(side==="LONG"?price*(1+tpMove):price*(1-tpMove));
+    const slPrice=paperRound(side==="LONG"?price*(1-slMove):price*(1+slMove));
+    const tradeId="paper-"+market.key.toLowerCase()+"-signal-"+notificationId;
+    const insert=await client.query(
+      "INSERT INTO paper_trades(trade_id,engine_id,market_key,symbol,side,status,entry_price,quantity,leverage,margin_usdt,notional_usdt,take_profit_price,stop_loss_price,last_mark_price,realized_pnl_usdt,realized_pnl_percent,unrealized_pnl_usdt,fees_usdt,strategy,rule_number,entry_reason,opened_at,payload,updated_at) "+
+      "VALUES($1,$2,$3,$4,$5,'OPEN',$6,$7,$8,$9,$10,$11,$12,$6,0,0,0,0,'Confirmed-1 Reversal Auto Paper', $13,$14,$15,$16::jsonb,NOW()) RETURNING *",
+      [tradeId,engine.engine_id,market.key,market.symbol,side,String(price),String(quantity),String(leverage),String(margin),String(notional),String(tpPrice),String(slPrice),ruleNumber,signalMessage,occurredAt,JSON.stringify({notification_id:notificationId,signal_status:signalStatus,leverage:10,margin_mode:"FULL_MARGIN",tp_reference_margin_percent:100,sl_reference_margin_percent:50,tp_sl_are_reference_only:true})]
+    );
+    const openedTrade=paperTradeRow(insert.rows[0]);
+    await client.query(
+      "UPDATE paper_trade_engines SET cash_balance_usdt=$2,last_processed_notification_id=$3,last_heartbeat_at=NOW(),last_scan_at=NOW(),status='ACTIVE',message=$4,updated_at=NOW() WHERE engine_id=$1",
+      [engine.engine_id,String(cashBalance),notificationId,"Position "+side+" opened from confirmed-1 signal"]
+    );
+    await client.query("COMMIT");
+    return {status:"opened",marketKey:market.key,side,closedTrade,openedTrade,lastProcessedNotificationId:String(notificationId),cashBalanceUsdt:String(cashBalance)};
+  } catch (error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+async function updatePaperTradeMark(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_payload");
+  const key=cleanText(body.market_key??body.marketKey??body.market,12)?.toUpperCase()||"";
+  const market=paperTradeMarkets.get(key);
+  if (!market) throw new Error("unsupported_market");
+  const mark=Number(body.mark_price??body.markPrice??body.price);
+  if (!Number.isFinite(mark)||mark<=0) throw new Error("invalid_mark_price");
+  const engineId="bitrade-auto-paper-"+market.key.toLowerCase();
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const engineResult=await client.query("SELECT * FROM paper_trade_engines WHERE engine_id=$1 FOR UPDATE",[engineId]);
+    const engine=engineResult.rows[0];
+    if (!engine) throw new Error("engine_not_initialized");
+    const openResult=await client.query(
+      "SELECT * FROM paper_trades WHERE engine_id=$1 AND status IN ('OPEN','PARTIALLY_CLOSED') ORDER BY opened_at DESC,id DESC LIMIT 1 FOR UPDATE",
+      [engineId]
+    );
+    const open=openResult.rows[0]||null;
+    let unrealized=0;
+    if (open) {
+      unrealized=paperOpenPnl(open.side,Number(open.entry_price),mark,Number(open.quantity||0),Number(open.margin_usdt||0));
+      await client.query("UPDATE paper_trades SET last_mark_price=$2,unrealized_pnl_usdt=$3,updated_at=NOW() WHERE trade_id=$1",[open.trade_id,String(mark),String(unrealized)]);
+    }
+    await client.query(
+      "UPDATE paper_trade_engines SET last_heartbeat_at=NOW(),last_scan_at=NOW(),status='ACTIVE',message=$2,updated_at=NOW() WHERE engine_id=$1",
+      [engineId,open?"Live mark updated":"Monitoring "+market.symbol]
+    );
+    await client.query("COMMIT");
+    return {status:"marked",marketKey:market.key,markPrice:String(mark),unrealizedPnlUsdt:String(unrealized)};
+  } catch(error) {
+    await client.query("ROLLBACK").catch(()=>{});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function savePaperTradeHeartbeat(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_payload");
   const key=cleanText(body.market_key??body.marketKey??body.market,12)?.toUpperCase()||"";
@@ -892,6 +1082,43 @@ const server=http.createServer(async(req,res)=>{
         const safeError=message.startsWith("telegram_api_error:") ? message : "telegram_test_failed";
         res.writeHead(400);return res.end(JSON.stringify({error:safeError}));
       }
+    }
+    if(url.pathname==="/api/v1/paper-trades/initialize" && req.method==="POST"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      if(!validIngestToken(req)){res.writeHead(401);return res.end(JSON.stringify({error:"unauthorized"}));}
+      let body;
+      try {body=await readJsonBody(req,8192);}
+      catch(e){res.writeHead(e.message==="payload_too_large"?413:400);return res.end(JSON.stringify({error:e.message}));}
+      try {
+        const row=await initializePaperTradeEngine(body);
+        res.writeHead(200);return res.end(JSON.stringify({status:"initialized",engine:{
+          engineId:row.engine_id,marketKey:row.market_key,symbol:row.symbol,status:row.status,
+          startingBalanceUsdt:row.starting_balance_usdt,cashBalanceUsdt:row.cash_balance_usdt,
+          leverage:row.leverage,lastProcessedNotificationId:String(row.last_processed_notification_id||0)
+        }}));
+      } catch(e){res.writeHead(e.message==="unsupported_market"?400:409);return res.end(JSON.stringify({error:e.message}));}
+    }
+    if(url.pathname==="/api/v1/paper-trades/process-signal" && req.method==="POST"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      if(!validIngestToken(req)){res.writeHead(401);return res.end(JSON.stringify({error:"unauthorized"}));}
+      let body;
+      try {body=await readJsonBody(req,16384);}
+      catch(e){res.writeHead(e.message==="payload_too_large"?413:400);return res.end(JSON.stringify({error:e.message}));}
+      try {
+        const result=await processPaperTradeSignal(body);
+        res.writeHead(200);return res.end(JSON.stringify(result));
+      } catch(e){res.writeHead(e.message==="engine_not_initialized"?409:400);return res.end(JSON.stringify({error:e.message}));}
+    }
+    if(url.pathname==="/api/v1/paper-trades/mark" && req.method==="POST"){
+      if(!pool){res.writeHead(503);return res.end(JSON.stringify({error:"database_not_configured"}));}
+      if(!validIngestToken(req)){res.writeHead(401);return res.end(JSON.stringify({error:"unauthorized"}));}
+      let body;
+      try {body=await readJsonBody(req,8192);}
+      catch(e){res.writeHead(e.message==="payload_too_large"?413:400);return res.end(JSON.stringify({error:e.message}));}
+      try {
+        const result=await updatePaperTradeMark(body);
+        res.writeHead(200);return res.end(JSON.stringify(result));
+      } catch(e){res.writeHead(e.message==="engine_not_initialized"?409:400);return res.end(JSON.stringify({error:e.message}));}
     }
     if(url.pathname==="/api/v1/paper-trades" && req.method==="GET"){
       const marketInput=(url.searchParams.get("market")||"ALL").toUpperCase();
