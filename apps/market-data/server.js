@@ -89,6 +89,7 @@ function connectSpotStream() {
 async function collectSnapshot() {
   const endpoints = [
     ["ticker", "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"],
+    ["futuresTicker", "https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=BTCUSDT"],
     ["premium", "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"],
     ["oi", "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT"],
     ["oiHist", "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25"],
@@ -112,6 +113,7 @@ async function collectSnapshot() {
     }
   }
   state.futures={
+    ticker24h:data.futuresTicker||null,
     premiumIndex:data.premium||null, openInterest:data.oi||null,
     openInterestHistory:oiHistory, oiTrend24h,
     globalLongShortAccountRatio:data.ratio||null
@@ -151,6 +153,7 @@ async function marketPayload(interval, limit) {
     trends:{ spotVolume:spotVolumeTrend },
     candles, futures:state.futures, dataStatus:{
       spotKlines:"ok", spot24hTicker:state.spotPrice?"ok":"error",
+      futures24hTicker:state.futures.ticker24h?"ok":"error",
       futuresPremiumIndex:state.futures.premiumIndex?"ok":"error",
       futuresOpenInterest:state.futures.openInterest?"ok":"error",
       futuresOpenInterestHistory:state.futures.oiTrend24h?.status==="ok"?"ok":"error",
