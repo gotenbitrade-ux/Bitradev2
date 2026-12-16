@@ -105,8 +105,8 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
   const ratioHistory = data?.futures.globalLongShortAccountRatio || [];
   const ratio = ratioHistory.at(-1);
   const ratioPrevious = ratioHistory.at(-2);
-  const ratioTone = ratio && ratioPrevious && Number(ratio.longShortRatio) !== Number(ratioPrevious.longShortRatio)
-    ? (Number(ratio.longShortRatio) > Number(ratioPrevious.longShortRatio) ? "positive" : "negative")
+  const ratioTone = ratio?.longShortRatio !== undefined
+    ? (Number(ratio.longShortRatio) > 1 ? "positive" : Number(ratio.longShortRatio) < 1 ? "negative" : "neutral")
     : "neutral";
   const marketTone = Number(change) > 0 ? "positive" : Number(change) < 0 ? "negative" : "neutral";
   const fundingTone = funding !== undefined && Number(funding) > 0 ? "positive" : funding !== undefined && Number(funding) < 0 ? "negative" : "neutral";
