@@ -226,29 +226,6 @@
   .market-metric-head { font-size: 8px; }
 }
 
-/* iPhone homepage header and CTA alignment */
-@media (max-width: 560px) {
-  .header > .menu-button { display: none !important; }
-  .header { justify-content: space-between; }
-  .header .nav-actions { margin-left: auto; }
-  .hero .eyebrow { display: none !important; }
-  .hero-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .hero-buttons > .primary,
-  .hero-buttons > .secondary { width: 100%; min-width: 0; }
-  .live-market-button {
-    width: 100%;
-    max-width: none;
-    height: 49px;
-    margin-top: 12px;
-    border-radius: 13px;
-    gap: 0;
-    font-size: 14px;
-    letter-spacing: .1em;
-  }
-  .live-market-button-icon { display: none !important; }
-}
-
-
 /* 8 Rule Strategy page */
 .rule-entry-button{display:flex;align-items:center;justify-content:center;width:min(426px,100%);height:48px;margin-top:10px;border:1px solid #52616e;border-radius:14px;background:rgba(17,26,36,.72);color:#e8edf1;font-size:12px;font-weight:750;letter-spacing:.14em;cursor:pointer}
 .rule-entry-button:hover{background:rgba(255,255,255,.07);border-color:#d5dde4}
