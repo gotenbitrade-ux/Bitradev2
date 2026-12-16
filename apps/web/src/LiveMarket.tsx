@@ -54,7 +54,7 @@ type RuleRow = {
 const RULE_ROWS: RuleRow[] = [
   { id: 1, price: "up", oi: "up", funding: "positive", action: "LONG", status: "Bullish", regime: "Bullish kuat", tone: "bullish" },
   { id: 2, price: "up", oi: "up", funding: "negative", action: "LONG", status: "Siaga", regime: "Bullish siaga", tone: "bullish" },
-  { id: 3, price: "up", oi: "down", funding: "positive", action: "WAIT", status: "Netral", regime: "Bullish ringan", tone: "neutral" },
+  { id: 3, price: "up", oi: "down", funding: "positive", action: "WAIT", status: "Netral", regime: "Bullish ringan", tone: "bullish" },
   { id: 4, price: "up", oi: "down", funding: "negative", action: "WAIT", status: "Netral", regime: "Bullish lemah", tone: "neutral" },
   { id: 5, price: "down", oi: "down", funding: "negative", action: "WAIT", status: "Netral", regime: "Bearish ringan", tone: "neutral" },
   { id: 6, price: "down", oi: "down", funding: "positive", action: "SHORT", status: "Konfirmasi", regime: "Bearish konfirmasi", tone: "bearish" },
