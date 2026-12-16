@@ -58,8 +58,8 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   </svg></div>;
 }
 
-function Metric({ label, value, detail, status }: { label: string; value: string; detail: string; status: string }) {
-  return <article className="market-metric"><div className="market-metric-head"><span>{label}</span><i className={status==="ok"?"metric-ok":"metric-error"}>{status==="ok"?"BINANCE":"UNAVAILABLE"}</i></div><strong>{value}</strong><small>{detail}</small></article>;
+function Metric({ label, value, detail, status, tone = "neutral" }: { label: string; value: string; detail: string; status: string; tone?: "positive" | "negative" | "neutral" }) {
+  return <article className="market-metric"><div className="market-metric-head"><span>{label}</span><i className={status==="ok"?"metric-ok":"metric-error"}>{status==="ok"?"BINANCE":"UNAVAILABLE"}</i></div><strong className={tone}>{value}</strong><small>{detail}</small></article>;
 }
 
 export default function LiveMarket({ onBack }: { onBack: () => void }) {
@@ -94,10 +94,22 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
   const latestCandle = candles[candles.length-1];
   const price = data?.price?.lastPrice || latestCandle?.[4] || null;
   const change = data?.price?.priceChangePercent;
-  const oi = data?.futures.openInterestHistory?.at(-1);
+  const oiHistory = data?.futures.openInterestHistory || [];
+  const oi = oiHistory.at(-1);
+  const oiPrevious = oiHistory.at(-2);
   const oiValue = oi?.sumOpenInterestValue;
+  const oiTone = oi && oiPrevious && Number(oi.sumOpenInterestValue) !== Number(oiPrevious.sumOpenInterestValue)
+    ? (Number(oi.sumOpenInterestValue) > Number(oiPrevious.sumOpenInterestValue) ? "positive" : "negative")
+    : "neutral";
   const funding = data?.futures.premiumIndex?.lastFundingRate;
-  const ratio = data?.futures.globalLongShortAccountRatio?.at(-1);
+  const ratioHistory = data?.futures.globalLongShortAccountRatio || [];
+  const ratio = ratioHistory.at(-1);
+  const ratioPrevious = ratioHistory.at(-2);
+  const ratioTone = ratio && ratioPrevious && Number(ratio.longShortRatio) !== Number(ratioPrevious.longShortRatio)
+    ? (Number(ratio.longShortRatio) > Number(ratioPrevious.longShortRatio) ? "positive" : "negative")
+    : "neutral";
+  const marketTone = Number(change) > 0 ? "positive" : Number(change) < 0 ? "negative" : "neutral";
+  const fundingTone = funding !== undefined && Number(funding) > 0 ? "positive" : funding !== undefined && Number(funding) < 0 ? "negative" : "neutral";
   const candleStatus = data?.dataStatus.spotKlines || "error";
 
   return <main className="site live-market-page">
@@ -107,12 +119,12 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
     </header>
     <section className="live-market-content live-market-dashboard">
       {error && <div className="market-alert">{error}</div>}
-      <div className="market-price-row"><div><small>BTC/USDT LAST PRICE · BINANCE SPOT</small><strong>{price?"$"+number(price,2):"—"}</strong><span className={Number(change)>=0?"positive":"negative"}>{change!==undefined?number(change,2)+"% (24h)":"24h change unavailable"}</span></div><div className="market-update">Last API update<br/><b>{lastUpdated?new Date(lastUpdated).toLocaleTimeString("id-ID"):"—"}</b><button onClick={()=>{setLoading(true);setRefreshKey(v=>v+1);}}>Refresh now</button></div></div>
+      <div className="market-price-row"><div><small>BTC/USDT LAST PRICE · BINANCE SPOT</small><strong className={marketTone}>{price?"$"+number(price,2):"—"}</strong><span className={Number(change)>=0?"positive":"negative"}>{change!==undefined?number(change,2)+"% (24h)":"24h change unavailable"}</span></div><div className="market-update">Last API update<br/><b>{lastUpdated?new Date(lastUpdated).toLocaleTimeString("id-ID"):"—"}</b><button onClick={()=>{setLoading(true);setRefreshKey(v=>v+1);}}>Refresh now</button></div></div>
       <div className="market-metrics-grid">
-        <Metric label="Open Interest · USD value" value={oiValue? "$"+compact(oiValue):"—"} detail={oi?.timestamp?"Binance Futures · "+time(oi.timestamp):"Historical OI value unavailable"} status={data?.dataStatus.futuresOpenInterestHistory||"error"}/>
-        <Metric label="Funding Rate" value={funding!==undefined?number(Number(funding)*100,4)+"%":"—"} detail={data?.futures.premiumIndex?.nextFundingTime?"Next funding · "+time(data.futures.premiumIndex.nextFundingTime):"Binance USDⓈ-M perpetual"} status={data?.dataStatus.futuresPremiumIndex||"error"}/>
-        <Metric label="Global Long / Short Ratio" value={ratio?.longShortRatio?number(ratio.longShortRatio,3):"—"} detail={ratio?(`Long ${number(Number(ratio.longAccount)*100,1)}% · Short ${number(Number(ratio.shortAccount)*100,1)}% · ${time(ratio.timestamp)}`):"Binance Futures accounts"} status={data?.dataStatus.futuresLongShortRatio||"error"}/>
-        <Metric label="Spot Volume · 24h" value={data?.price?.volume?compact(data.price.volume)+" BTC":"—"} detail={data?.price?.quoteVolume?"Quote volume · $"+compact(data.price.quoteVolume):"Binance Spot ticker"} status={data?.dataStatus.spot24hTicker||"error"}/>
+        <Metric label="Open Interest · USD value" value={oiValue? "$"+compact(oiValue):"—"} detail={oi?.timestamp?"Binance Futures · "+time(oi.timestamp):"Historical OI value unavailable"} status={data?.dataStatus.futuresOpenInterestHistory||"error"} tone={oiTone}/>
+        <Metric label="Funding Rate" value={funding!==undefined?number(Number(funding)*100,4)+"%":"—"} detail={data?.futures.premiumIndex?.nextFundingTime?"Next funding · "+time(data.futures.premiumIndex.nextFundingTime):"Binance USDⓈ-M perpetual"} status={data?.dataStatus.futuresPremiumIndex||"error"} tone={fundingTone}/>
+        <Metric label="Global Long / Short Ratio" value={ratio?.longShortRatio?number(ratio.longShortRatio,3):"—"} detail={ratio?(`Long ${number(Number(ratio.longAccount)*100,1)}% · Short ${number(Number(ratio.shortAccount)*100,1)}% · ${time(ratio.timestamp)}`):"Binance Futures accounts"} status={data?.dataStatus.futuresLongShortRatio||"error"} tone={ratioTone}/>
+        <Metric label="Spot Volume · 24h" value={data?.price?.volume?compact(data.price.volume)+" BTC":"—"} detail={data?.price?.quoteVolume?"Quote volume · $"+compact(data.price.quoteVolume):"Binance Spot ticker"} status={data?.dataStatus.spot24hTicker||"error"} tone={marketTone}/>
       </div>
       <section className="market-chart-panel">
         <div className="market-chart-heading"><div><h2>BTC/USDT Chart</h2><span>Binance Spot · Candlestick + Volume</span></div><div className="market-intervals">{INTERVALS.map(v=><button key={v} className={interval===v?"selected":""} onClick={()=>setIntervalValue(v)}>{v}</button>)}</div></div>
