@@ -64,7 +64,7 @@ function Metric({ label, value, detail, status, tone = "neutral" }: { label: str
   return <article className="market-metric"><div className="market-metric-head"><span>{label}</span><i className={status==="ok"?"metric-ok":"metric-error"}>{status==="ok"?"BINANCE":"UNAVAILABLE"}</i></div><strong className={tone}>{value}</strong><small>{detail}</small></article>;
 }
 
-export default function LiveMarket({ onBack, onNavigate }: { onBack: () => void; onNavigate: (page: "market" | "rules" | "news" | "status") => void }) {
+export default function LiveMarket({ onBack, onNavigate }: { onBack: () => void; onNavigate: (page: "market" | "rules" | "news" | "status" | "bot") => void }) {
   const [interval, setIntervalValue] = useState("15m");
   const [data, setData] = useState<MarketPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,6 +127,7 @@ export default function LiveMarket({ onBack, onNavigate }: { onBack: () => void;
         <button className="workspace-nav-link" onClick={() => onNavigate("rules")}>8 Rule Strategy</button>
         <button className="workspace-nav-link" onClick={() => onNavigate("news")}>News</button>
         <button className="workspace-nav-link" onClick={() => onNavigate("status")}>Status</button>
+        <button className="workspace-nav-link" onClick={() => onNavigate("bot")}>Bot</button>
       </nav>
       <button className="live-market-back workspace-home" onClick={onBack}>← Home</button>
     </header>

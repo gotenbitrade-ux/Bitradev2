@@ -79,7 +79,7 @@ function TimeframeCard({ data, timeframe }: { data: RegimeTimeframe | undefined;
 
 export default function Status({ onBack, onNavigate }: {
   onBack: () => void;
-  onNavigate: (page: "market" | "rules" | "news" | "status") => void;
+  onNavigate: (page: "market" | "rules" | "news" | "status" | "bot") => void;
 }) {
   const [data, setData] = useState<RegimePayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,6 +119,7 @@ export default function Status({ onBack, onNavigate }: {
         <button className="workspace-nav-link" onClick={() => onNavigate("rules")}>8 Rule Strategy</button>
         <button className="workspace-nav-link" onClick={() => onNavigate("news")}>News</button>
         <button className="workspace-nav-link active" aria-current="page">Status</button>
+        <button className="workspace-nav-link" onClick={() => onNavigate("bot")}>Bot</button>
       </nav>
       <button className="live-market-back workspace-home" onClick={onBack}>← Home</button>
     </header>
