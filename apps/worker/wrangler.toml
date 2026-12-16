@@ -1,0 +1,16 @@
+name = "bitrade-v2-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-30"
+workers_dev = true
+
+[vars]
+APP_ENV = "development"
+TRADING_MODE = "paper"
+
+# Provision a dedicated V2 D1 database and replace the placeholder before deployment.
+# Never bind a V1 database or reuse V1 resource identifiers.
+[[d1_databases]]
+binding = "DB"
+database_name = "bitrade-v2-db"
+database_id = "REPLACE_WITH_NEW_V2_D1_DATABASE_ID"
+migrations_dir = "../../migrations"
