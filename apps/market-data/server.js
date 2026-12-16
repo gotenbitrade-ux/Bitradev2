@@ -76,7 +76,17 @@ async function collectSnapshot() {
 }
 async function marketPayload(interval, limit) {
   const candles=await binance(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=${limit}`);
+  let spotVolumeTrend = "unknown";
+  if (pool) {
+    const previous = await pool.query(`SELECT spot_volume FROM market_snapshots WHERE spot_volume IS NOT NULL ORDER BY captured_at DESC LIMIT 2`);
+    if (previous.rows.length >= 2) {
+      const currentVolume = Number(previous.rows[0].spot_volume);
+      const priorVolume = Number(previous.rows[1].spot_volume);
+      spotVolumeTrend = currentVolume > priorVolume ? "up" : currentVolume < priorVolume ? "down" : "flat";
+    }
+  }
   return { source:"Binance", symbol:"BTCUSDT", interval, updatedAt:new Date().toISOString(), price:state.spotPrice,
+    trends:{ spotVolume:spotVolumeTrend },
     candles, futures:state.futures, dataStatus:{
       spotKlines:"ok", spot24hTicker:state.spotPrice?"ok":"error",
       futuresPremiumIndex:state.futures.premiumIndex?"ok":"error",
