@@ -14,10 +14,9 @@ function MiniIcon({ type }: { type: "chip" | "layers" | "game" | "chart" }) {
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [liveMarketOpen, setLiveMarketOpen] = useState(false);
-  const [eightRuleOpen, setEightRuleOpen] = useState(false);
+  const [workspacePage, setWorkspacePage] = useState<"market" | "rules">("market");
   const closeMenu = () => setMenuOpen(false);
-  return liveMarketOpen ? <LiveMarket onBack={() => setLiveMarketOpen(false)} /> : eightRuleOpen ? <EightRule onBack={() => setEightRuleOpen(false)} /> : (
+  return workspacePage === "market" ? <LiveMarket onBack={() => setWorkspacePage("market")} onNavigate={setWorkspacePage} /> : workspacePage === "rules" ? <EightRule onBack={() => setWorkspacePage("market")} onNavigate={setWorkspacePage} /> : (
     <main className="site" id="home">
       <header className="header">
         <a href="#home" className="brand" aria-label="Bitrade home"><img src={logo} alt="Bitrade" /></a>
@@ -36,8 +35,7 @@ export default function App() {
           <h1>Trading Crypto<br/>Lebih Cerdas dengan<br/><strong>Bitrade</strong></h1>
           <p>Platform analisis pasar berbasis AI, strategi 8 Rule,<br className="desktop-break"/> dan simulasi trading profesional (Paper Trading).</p>
           <div className="hero-buttons"><a href="#fitur" className="primary">Mulai Gratis <span>→</span></a><a href="#demo" className="secondary">Lihat Demo</a></div>
-          <button className="live-market-button" onClick={() => setLiveMarketOpen(true)}>LIVE MARKET</button>
-          <button className="rule-entry-button" onClick={() => setEightRuleOpen(true)}>8 RULE STRATEGY</button>
+          <button className="live-market-button" onClick={() => setWorkspacePage("market")}>LIVE MARKET</button>
         </div>
 
         <div className="hero-art" aria-label="Ilustrasi laptop dengan dashboard trading Bitrade">
