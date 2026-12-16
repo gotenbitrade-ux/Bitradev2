@@ -133,9 +133,9 @@ function RuleDetector({ data }: { data: MarketPayload | null }) {
           const rowStatus = blocked ? "News Filter" : rule.status;
           return <div key={rule.id} className={"market-rule-row " + (isActive ? "active " : "") + rule.tone}>
             <span className="market-rule-number">#{rule.id}</span>
-            <span className={"market-rule-signal " + rule.price}>P <b>{rule.price === "up" ? "▲" : "▼"}</b></span>
-            <span className={"market-rule-signal " + rule.oi}>OI <b>{rule.oi === "up" ? "▲" : "▼"}</b></span>
-            <span className={"market-rule-signal " + rule.funding}>F <b>{rule.funding === "positive" ? "+" : "−"}</b></span>
+            <span className={"market-rule-signal " + rule.price}>P <span className="market-rule-symbol">{rule.price === "up" ? "▲" : "▼"}</span></span>
+            <span className={"market-rule-signal " + rule.oi}>OI <span className="market-rule-symbol">{rule.oi === "up" ? "▲" : "▼"}</span></span>
+            <span className={"market-rule-signal " + rule.funding}>F <span className="market-rule-symbol">{rule.funding === "positive" ? "+" : "−"}</span></span>
             <span className="market-rule-arrow">→</span>
             <span className={"market-rule-action " + action.toLowerCase()}>{action}</span>
             <span className="market-rule-state">{isActive ? rowStatus : rule.status}</span>
