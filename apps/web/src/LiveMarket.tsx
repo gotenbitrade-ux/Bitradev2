@@ -6,6 +6,7 @@ type MarketPayload = {
   symbol: string;
   interval: string;
   updatedAt: string;
+  trends?: { spotVolume?: "up" | "down" | "flat" | "unknown" };
   price: { lastPrice?: string; priceChangePercent?: string; volume?: string; quoteVolume?: string } | null;
   candles: Candle[];
   futures: {
