@@ -45,8 +45,8 @@ const category = (item: BotNotification): Filter => {
   const side = (item.side || "").toUpperCase();
   const status = (item.signal_status || "").toUpperCase();
   if (event.includes("REJECT") || status.includes("REJECT")) return "REJECTED";
-  if (side === "LONG" || event === "LONG") return "LONG";
-  if (side === "SHORT" || event === "SHORT") return "SHORT";
+  if (side === "LONG" || event === "LONG" || event.startsWith("LONG_") || event.endsWith("_LONG")) return "LONG";
+  if (side === "SHORT" || event === "SHORT" || event.startsWith("SHORT_") || event.endsWith("_SHORT")) return "SHORT";
   return "INFO";
 };
 const tone = (item: BotNotification) => {
@@ -138,6 +138,7 @@ export default function Bot({ onBack, onNavigate }: {
         <article className="bot-stat-card"><small>DITERIMA HARI INI</small><strong>{stats.today.toLocaleString("id-ID")}</strong><span>Zona waktu WIB</span></article>
         <article className="bot-stat-card"><small>LONG</small><strong className="positive">{stats.long.toLocaleString("id-ID")}</strong><span>Notifikasi sisi LONG</span></article>
         <article className="bot-stat-card"><small>SHORT</small><strong className="negative">{stats.short.toLocaleString("id-ID")}</strong><span>Notifikasi sisi SHORT</span></article>
+        <article className="bot-stat-card"><small>REJECTED</small><strong>{stats.rejected.toLocaleString("id-ID")}</strong><span>Sinyal yang ditolak</span></article>
       </div>
 
       <section className="bot-archive-panel">
