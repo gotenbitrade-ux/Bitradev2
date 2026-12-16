@@ -177,7 +177,7 @@ const SENTIMENT_LABEL: Record<Sentiment, string> = {
 
 export default function News({ onBack, onNavigate }: {
   onBack: () => void;
-  onNavigate: (page: "market" | "rules" | "news" | "status") => void;
+  onNavigate: (page: "market" | "rules" | "news" | "status" | "bot") => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const counts = useMemo(() => ({
@@ -208,6 +208,7 @@ export default function News({ onBack, onNavigate }: {
         <button className="workspace-nav-link" onClick={() => onNavigate("rules")}>8 Rule Strategy</button>
         <button className="workspace-nav-link active" aria-current="page">News</button>
         <button className="workspace-nav-link" onClick={() => onNavigate("status")}>Status</button>
+        <button className="workspace-nav-link" onClick={() => onNavigate("bot")}>Bot</button>
       </nav>
       <button className="live-market-back workspace-home" onClick={onBack}>← Home</button>
     </header>
