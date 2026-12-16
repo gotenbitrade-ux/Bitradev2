@@ -16,10 +16,10 @@ type Rule = { id: number; price: Direction; oi: Direction; funding: FundingSign;
 const RULES: Rule[] = [
   {id:1,price:"up",oi:"up",funding:"positive",title:"Bullish expansion",action:"Kandidat LONG",detail:"Harga naik bersama OI. Posisi baru bertambah dan funding positif menunjukkan long membayar short."},
   {id:2,price:"up",oi:"up",funding:"negative",title:"Healthy correction",action:"Kandidat LONG pada pullback pertama",detail:"Harga naik dan OI naik, sementara funding negatif. Cari pullback pertama; jangan mengulang entry jika pantulan gagal menembus high sebelumnya."},
-  {id:3,price:"up",oi:"down",funding:"positive",title:"Rally dengan OI turun",action:"NO ENTRY",detail:"Harga naik tetapi OI turun. Hindari mengejar LONG karena kenaikan belum didukung penambahan posisi."},
-  {id:4,price:"up",oi:"down",funding:"negative",title:"Short covering / relief rally",action:"NO ENTRY",detail:"Harga naik saat OI turun dan funding negatif. Catat kondisi; jangan otomatis membuka posisi."},
-  {id:5,price:"down",oi:"down",funding:"negative",title:"Bearish unwind",action:"NO ENTRY",detail:"Harga dan OI turun dengan funding negatif. Belum termasuk kondisi entry SHORT yang disepakati."},
-  {id:6,price:"down",oi:"down",funding:"positive",title:"Bearish unwind with positive funding",action:"NO ENTRY",detail:"Harga dan OI turun, funding positif. Catat kondisi; jangan membuka posisi hanya karena market bearish."},
+  {id:3,price:"up",oi:"down",funding:"positive",title:"Kondisi 3 · Tidak untuk entry",action:"NO ENTRY",detail:"Kombinasi ini dicatat sebagai kondisi pasar. Aturan entry yang disepakati tidak membuka posisi pada Rule 3."},
+  {id:4,price:"up",oi:"down",funding:"negative",title:"Kondisi 4 · Tidak untuk entry",action:"NO ENTRY",detail:"Kombinasi ini dicatat sebagai kondisi pasar. Aturan entry yang disepakati tidak membuka posisi pada Rule 4."},
+  {id:5,price:"down",oi:"down",funding:"negative",title:"Kondisi 5 · Tidak untuk entry",action:"NO ENTRY",detail:"Kombinasi ini dicatat sebagai kondisi pasar. Aturan entry yang disepakati tidak membuka posisi pada Rule 5."},
+  {id:6,price:"down",oi:"down",funding:"positive",title:"Kondisi 6 · Tidak untuk entry",action:"NO ENTRY",detail:"Kombinasi ini dicatat sebagai kondisi pasar. Aturan entry yang disepakati tidak membuka posisi pada Rule 6."},
   {id:7,price:"down",oi:"up",funding:"negative",title:"First rebound SHORT setup",action:"Kandidat SHORT pada rebound pertama",detail:"Setelah low terbentuk, rebound pertama yang masuk Rule 7 dapat menjadi peluang SHORT. Jika sudah diambil lalu harga gagal membuat low baru, waspada dan jangan mengulang entry."},
   {id:8,price:"down",oi:"up",funding:"positive",title:"Bearish positioning",action:"Kandidat SHORT",detail:"Harga turun sementara OI bertambah dan funding positif. Ini kombinasi utama SHORT; konfirmasi struktur harga dan berita sebelum entry."}
 ];
