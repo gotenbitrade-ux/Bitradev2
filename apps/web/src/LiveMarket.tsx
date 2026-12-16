@@ -73,9 +73,9 @@ export default function LiveMarket({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      if (!API_BASE) { setError("API Bitrade V2 belum dikonfigurasi. Data belum diminta."); setLoading(false); return; }
       try {
-        const response = await fetch(`${API_BASE}/api/v1/market?symbol=BTCUSDT&interval=${interval}&limit=150`, { cache: "no-store" });
+        const endpoint = `${API_BASE}/api/v1/market?symbol=BTCUSDT&interval=${interval}&limit=150`;
+        const response = await fetch(endpoint, { cache: "no-store" });
         if (!response.ok) throw new Error(`API Bitrade: HTTP ${response.status}`);
         const payload = await response.json() as MarketPayload;
         if (!active) return;
