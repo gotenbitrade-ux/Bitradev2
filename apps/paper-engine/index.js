@@ -103,7 +103,7 @@ function signalSide(notification) {
   // The scanner's raw notification code is LONG_CONFIRMED / SHORT_CONFIRMED.
   for (const value of candidates) {
     const raw = String(value.signal ?? value.signal_type ?? value.signalType ?? value.event_type ?? value.eventType ?? "").trim().toUpperCase();
-    const match = raw.match(/^(LONG|SHORT)(?:_|\\s|-)(?:CONFIRMED|TERKONFIRMASI(?:[_\\s-]*1)?)$/);
+    const match = raw.match(/^(LONG|SHORT)(?:_|\s|-)(?:CONFIRMED|TERKONFIRMASI(?:[_\s-]*1)?)$/);
     if (match) return match[1];
   }
 
@@ -111,7 +111,7 @@ function signalSide(notification) {
   // inside a long notification body.
   for (const value of candidates) {
     const message = String(value.message ?? value.text ?? value.content ?? "").toUpperCase();
-    const match = message.match(/(?:^|[\\r\\n])\\s*(LONG|SHORT)(?:\\s+(?:TERKONFIRMASI\\s*1|CONFIRMED))?\\b/);
+    const match = message.match(/(?:^|[\r\n])\s*(LONG|SHORT)(?:\s+(?:TERKONFIRMASI\s*1|CONFIRMED))?\b/);
     if (match) return match[1];
   }
   return null;
@@ -124,9 +124,9 @@ function confirmedOne(notification, side) {
   ]).filter(value => value !== null && value !== undefined).join(" ").toUpperCase();
   const allText = candidates.flatMap(value => [
     value.message, value.text, value.content
-  ]).filter(value => value !== null && value !== undefined).join("\\n").toUpperCase();
+  ]).filter(value => value !== null && value !== undefined).join("\n").toUpperCase();
 
-  if (/\\b(TIDAK|BELUM|NOT|UNCONFIRMED|REJECT(?:ED)?|NONE)\\b/.test(statusText + "\\n" + allText)) return false;
+  if (/\b(TIDAK|BELUM|NOT|UNCONFIRMED|REJECT(?:ED)?|NONE)\b/.test(statusText + "\n" + allText)) return false;
 
   // Canonical code emitted by the current scanner and stored in raw payload.
   const canonicalCode = candidates.some(value => {
@@ -135,8 +135,8 @@ function confirmedOne(notification, side) {
   });
 
   // Also accept the exact user-facing notification copy.
-  const explicitLevelOne = new RegExp("\\\\b" + side + "\\\\s+TERKONFIRMASI\\\\s*1\\\\b").test(allText) ||
-    new RegExp("\\\\b" + side + "\\\\s+CONFIRMED\\\\s*1\\\\b").test(allText);
+  const explicitLevelOne = new RegExp("\\b" + side + "\\s+TERKONFIRMASI\\s*1\\b").test(allText) ||
+    new RegExp("\\b" + side + "\\s+CONFIRMED\\s*1\\b").test(allText);
 
   // CONFIRMED is the display label; the raw scanner signal carries direction
   // and confirmation state. A plain status of CONFIRMED alone is not enough.
