@@ -91,7 +91,8 @@ function marketForNotification(notification) {
 function signalSide(notification) {
   const candidates = nestedPayload(notification);
   const text = candidates.flatMap(value => [
-    value.side, value.direction, value.action, value.event_type, value.eventType, value.message, value.text
+    value.side, value.direction, value.action, value.event_type, value.eventType,
+    value.signal_status, value.signalStatus, value.status, value.decision, value.message, value.text
   ]).filter(value => value !== null && value !== undefined).join(" ").toUpperCase();
   const hasLong = /\bLONG\b/.test(text);
   const hasShort = /\bSHORT\b/.test(text);
@@ -197,6 +198,9 @@ async function processNotification(notification) {
     } catch (error) {
       console.warn("[paper-engine] Cannot price signal", id, market.key, error.message);
     }
+    // Keep the notification unprocessed while it is fresh. The next poll retries
+    // the market-price lookup rather than consuming a valid confirmed-1 signal.
+    if (!price) return;
   }
 
   const response = await postJson("/api/v1/paper-trades/process-signal", {
