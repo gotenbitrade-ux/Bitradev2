@@ -69,31 +69,14 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 17px;
-  color: var(--navy);
   white-space: nowrap;
 }
 
 .brand-mark {
   display: block;
-  width: 46px;
+  width: auto;
   height: 46px;
-  color: #102e5b;
-}
-
-.brand-name {
-  color: #0a1b38;
-  font-size: clamp(20px, 1.8vw, 27px);
-  letter-spacing: -0.055em;
-  line-height: 1;
-}
-
-.brand-name strong {
-  font-weight: 800;
-}
-
-.brand-name span {
-  font-weight: 400;
+  object-fit: contain;
 }
 
 .primary-nav {
@@ -336,15 +319,12 @@ a:focus-visible {
 .footer-brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  color: #28466f;
-  font-size: 13px;
-  font-weight: 750;
+  flex: 0 0 auto;
 }
 
 .footer-brand .brand-mark {
-  width: 23px;
-  height: 23px;
+  width: auto;
+  height: 26px;
 }
 
 @media (max-width: 1180px) {
@@ -359,13 +339,8 @@ a:focus-visible {
     gap: 26px;
   }
 
-  .brand {
-    gap: 12px;
-  }
-
   .brand-mark {
-    width: 40px;
-    height: 40px;
+    height: 42px;
   }
 
   .primary-nav {
@@ -428,13 +403,8 @@ a:focus-visible {
     gap: 14px;
   }
 
-  .brand-name {
-    font-size: 20px;
-  }
-
   .brand-mark {
-    width: 36px;
-    height: 36px;
+    height: 40px;
   }
 
   .primary-nav {
@@ -541,17 +511,8 @@ a:focus-visible {
     min-height: 74px;
   }
 
-  .brand {
-    gap: 8px;
-  }
-
   .brand-mark {
-    width: 31px;
-    height: 31px;
-  }
-
-  .brand-name {
-    font-size: 17px;
+    height: 34px;
   }
 
   .header-cta {
