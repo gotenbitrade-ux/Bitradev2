@@ -181,9 +181,9 @@ async function initializeEngines() {
 
 async function processNotification(notification) {
   const market = marketForNotification(notification);
-  if (!market) return;
+  if (!market) return true;
   const id = Number(notification.id);
-  if (!Number.isSafeInteger(id) || id <= (cursors.get(market.key) || 0)) return;
+  if (!Number.isSafeInteger(id) || id <= (cursors.get(market.key) || 0)) return true;
 
   const side = signalSide(notification);
   const confirmed = side ? confirmedOne(notification, side) : false;
@@ -200,7 +200,7 @@ async function processNotification(notification) {
     }
     // Keep the notification unprocessed while it is fresh. The next poll retries
     // the market-price lookup rather than consuming a valid confirmed-1 signal.
-    if (!price) return;
+    if (!price) return false;
   }
 
   const response = await postJson("/api/v1/paper-trades/process-signal", {
@@ -230,14 +230,19 @@ async function processNotification(notification) {
   if (response.status !== "duplicate" && response.status !== "ignored") {
     console.log("[paper-engine] notification", id, market.key, response.status, response.side || side || "INFO");
   }
+  return true;
 }
 
 async function pollSignals() {
   const feed = await readNotificationFeed(100);
   const notifications = Array.isArray(feed.notifications) ? feed.notifications.slice() : [];
   notifications.sort((a, b) => Number(a.id) - Number(b.id));
+  const deferredMarkets = new Set();
   for (const notification of notifications) {
-    await processNotification(notification);
+    const market = marketForNotification(notification);
+    if (market && deferredMarkets.has(market.key)) continue;
+    const completed = await processNotification(notification);
+    if (completed === false && market) deferredMarkets.add(market.key);
   }
   workerState.lastPollAt = new Date().toISOString();
 }
