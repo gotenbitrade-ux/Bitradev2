@@ -44,9 +44,9 @@ Example opening event:
   "status": "OPEN",
   "entry_price": 3200.5,
   "quantity": 0.125,
-  "leverage": 3,
-  "margin_usdt": 133.35,
-  "notional_usdt": 400.06,
+  "leverage": 10,
+  "margin_usdt": 500,
+  "notional_usdt": 5000,
   "take_profit_price": 3264.5,
   "stop_loss_price": 3175.0,
   "strategy": "Auto Paper ETH",
@@ -82,3 +82,25 @@ Allowed engine states: `ACTIVE`, `INACTIVE`, `ERROR`. The Portfolio page treats 
 - No Telegram integration is used.
 - The Portfolio page is read-only and refreshes from PostgreSQL every 10 seconds.
 - Do not use a new trade ID when updating or closing an existing position.
+
+
+## Confirmed-1 reversal paper engine
+
+The separate Railway service `bitrade-v2-paper-engine` reads the same Bot notification archive shown on the website. It does not change the signal-generation bot.
+
+Each market has an isolated starting account of **500 USDT**, uses **10× leverage**, and opens at most one position per market. The full available account cash is used as isolated margin for each entry. The five markets never share balances.
+
+Only a fresh notification containing the matching direction and the exact status text `LONG TERKONFIRMASI 1` or `SHORT TERKONFIRMASI 1` is eligible. A notification received before the engine's first initialization is not replayed. Duplicate notifications are ignored by their database ID. A notification with the opposite confirmed-1 direction closes the current position at the reversal signal price and then opens the new direction. Another signal in the same direction does not add to the position.
+
+The trade's TP and SL reference levels are recorded using the following convention at 10×:
+- TP reference: +100% of the position margin (a 10% favorable price movement before fees).
+- SL reference: -50% of the position margin (a 5% adverse price movement before fees).
+
+**Important:** TP/SL are reference levels only in this setup. They do not close a position automatically, because the explicit exit rule is to close only when the opposite confirmed-1 signal appears. The model currently uses gross PnL without trading fees, funding or slippage. This is simulation only and never sends orders to Binance or any other exchange.
+
+### Engine endpoints
+
+All endpoints below require the existing `Authorization: Bearer <BOT_INGEST_TOKEN>` header:
+- `POST /api/v1/paper-trades/initialize` — creates the five market accounts on first run with 500 USDT and 10×; on restart it preserves stored cash and processed-notification cursors.
+- `POST /api/v1/paper-trades/process-signal` — idempotently applies an eligible signal, closes/reverses an open position, and records trade history in a database transaction.
+- `POST /api/v1/paper-trades/mark` — updates mark price and unrealized PnL for the given market.
