@@ -106,7 +106,7 @@ function confirmedOne(notification, side) {
     value.signal_status, value.signalStatus, value.status, value.decision, value.message, value.text
   ]).filter(value => value !== null && value !== undefined).join(" ").toUpperCase();
   if (/\b(TIDAK|BELUM|NOT|UNCONFIRMED|REJECT(?:ED)?)\b/.test(signalText)) return false;
-  const levelOne = /\bTERKONFIRMASI\s*1\b/.test(signalText) || /\bCONFIRMED\s*1\b/.test(signalText);
+  const levelOne = /\bTERKONFIRMASI\s*1\b/.test(signalText);
   const direction = new RegExp("\\b" + side + "\\b").test(signalText);
   return levelOne && direction;
 }
