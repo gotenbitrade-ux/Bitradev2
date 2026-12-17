@@ -23,7 +23,7 @@ const features: { title: string; description: string; icon: FeatureIconName }[] 
 ];
 
 function BrandMark() {
-  return <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 5h23.3C38.5 5 44 9.1 44 16c0 4.2-2.2 7.2-6.1 9 5.1 1.5 7.8 5 7.8 9.7C45.7 42 39.8 47 29.2 47H5V5Zm10 8v8h13.1c3.8 0 5.7-1.3 5.7-4s-1.9-4-5.7-4H15Zm0 16v9h14.3c4.2 0 6.1-1.5 6.1-4.5S33.5 29 29.3 29H15Z" fill="currentColor" /></svg>;
+  return <img className="brand-mark" src="/bitrade-wordmark.svg" alt="Bitrade" />;
 }
 function ArrowIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7" /></svg>;
@@ -43,7 +43,7 @@ function SiteHeader({ page = "home" }: { page?: AppPage }) {
   const ctaLabel = page === "home" ? "Mulai Sekarang" : page === "markets" ? "Kembali ke Home" : "Buka Markets";
   return (
     <header className="site-header">
-      <a className="brand" href="/" aria-label="BITRADE.HOMES home"><BrandMark /><span className="brand-name"><strong>BITRADE</strong><span>.HOMES</span></span></a>
+      <a className="brand" href="/" aria-label="BITRADE.HOMES home"><BrandMark /></a>
       <nav className="primary-nav" aria-label="Navigasi utama">
         <a className={"nav-link " + (page === "home" ? "active" : "")} href="/">Home</a>
         <a className={"nav-link " + (page === "markets" ? "active" : "")} href="/markets">Markets</a>
@@ -73,7 +73,7 @@ function HomePage() {
           {features.map(feature => <article className="feature-item" key={feature.title}><span className="feature-icon"><FeatureIcon name={feature.icon} /></span><span className="feature-copy"><strong>{feature.title}</strong><span>{feature.description}</span></span></article>)}
         </section>
       </main>
-      <footer className="site-footer" id="about"><a className="footer-brand" href="/"><BrandMark /><span>BITRADE.HOMES</span></a><span>Automated Paper Trading · ETH · SOL · HYPE · BNB · XAU</span></footer>
+      <footer className="site-footer" id="about"><a className="footer-brand" href="/" aria-label="BITRADE.HOMES home"><BrandMark /></a><span>Automated Paper Trading · ETH · SOL · HYPE · BNB · XAU</span></footer>
     </div>
   );
 }
