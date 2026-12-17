@@ -49,7 +49,6 @@ function SiteHeader({ page = "home" }: { page?: AppPage }) {
         <a className={"nav-link " + (page === "markets" ? "active" : "")} href="/markets">Markets</a>
         <a className={"nav-link " + (page === "bot" ? "active" : "")} href="/bot">Bot</a>
         <a className={"nav-link " + (page === "portfolio" ? "active" : "")} href="/portfolio">Portfolio</a>
-        <a className="nav-link" href="/#about">Tentang</a>
       </nav>
       <a className="header-cta" href={ctaHref}>{ctaLabel}</a>
     </header>
