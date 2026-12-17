@@ -551,6 +551,10 @@ type PaperEngine = {
   lastHeartbeatAt: string | null;
   lastScanAt: string | null;
   message: string | null;
+  startingBalanceUsdt?: string | number;
+  cashBalanceUsdt?: string | number;
+  leverage?: string | number;
+  lastProcessedNotificationId?: string | number;
   updatedAt: string;
 };
 type PaperPortfolioResponse = {
@@ -673,6 +677,12 @@ function PortfolioPage() {
     if (item.status === "OPEN" || item.status === "PARTIALLY_CLOSED") return false;
     return statusFilter === "ALL" || item.status === statusFilter;
   });
+  const startingCapital = Number(engine?.startingBalanceUsdt ?? 500);
+  const cashBalance = Number(engine?.cashBalanceUsdt ?? (startingCapital + Number(stats.realizedPnlUsdt || 0)));
+  const equityBalance = cashBalance + Number(stats.unrealizedPnlUsdt || 0);
+  const marginUsed = openTrades.reduce((total, trade) => total + Number(trade.marginUsdt || 0), 0);
+  const availableBalance = Math.max(0, cashBalance - marginUsed);
+  const engineLeverage = Number(engine?.leverage ?? 10);
 
   return (
     <div className="portfolio-page">
@@ -726,6 +736,21 @@ function PortfolioPage() {
             <strong>Railway PostgreSQL</strong>
             <small>{refreshing ? "Memperbarui data…" : "Updated " + (lastUpdated ? new Date(lastUpdated).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta" }) + " WIB" : "—")}</small>
           </div>
+        </section>
+
+        <section className="portfolio-account-grid" aria-label="Saldo akun paper trading">
+          <article className="portfolio-metric-card">
+            <span>STARTING CAPITAL</span><strong>{formatUsdt(startingCapital)} <small>USDT</small></strong><small>Modal awal khusus {selected}</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>CASH BALANCE</span><strong>{formatUsdt(cashBalance)} <small>USDT</small></strong><small>Setelah PnL yang sudah ditutup</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>ACCOUNT EQUITY</span><strong className={pnlClass(equityBalance - startingCapital)}>{formatUsdt(equityBalance)} <small>USDT</small></strong><small>Cash balance + unrealized PnL</small>
+          </article>
+          <article className="portfolio-metric-card">
+            <span>AVAILABLE / MARGIN USED</span><strong>{formatUsdt(availableBalance)} <small>USDT</small></strong><small>{formatUsdt(marginUsed)} USDT used · {engineLeverage}× full margin</small>
+          </article>
         </section>
 
         <section className="portfolio-metrics">
@@ -838,7 +863,7 @@ function PortfolioPage() {
           </>
         )}
 
-        <p className="portfolio-footnote">Masing-masing pair memiliki engine_id dan history tersendiri. Data hanya bertambah saat auto paper engine mengirim perubahan posisi; halaman ini tidak membuat transaksi contoh dan tidak mengeksekusi order.</p>
+        <p className="portfolio-footnote">Setiap pair memiliki akun $500 dan mesin terpisah. Entry hanya berasal dari LONG/SHORT TERKONFIRMASI 1; sinyal terkonfirmasi 1 berlawanan menutup posisi lama lalu membuka posisi baru. TP +100% margin dan SL -50% margin ditampilkan sebagai level acuan; posisi hanya ditutup oleh sinyal pembalikan. Ini simulasi paper trade, bukan order exchange.</p>
       </main>
     </div>
   );
